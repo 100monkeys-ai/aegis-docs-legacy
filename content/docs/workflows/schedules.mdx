@@ -31,7 +31,7 @@ Each schedule is kept by the orchestrator and fired by a Temporal Schedule of it
 | `at`          | For one run: an RFC 3339 time. |
 | `recurrence`  | For a repeating run: `cron`, `timezone` and `jitter_seconds`. |
 
-Give exactly one of `at` or `recurrence`. A schedule on a profile whose `contexts` names a connection outside its profiles is refused: "This call names a connection that is not in profile '&lt;name&gt;'. Choose only connections of profile '&lt;name&gt;', or leave 'contexts' out."
+Give exactly one of `at` or `recurrence`. A schedule on a profile whose `contexts` names a connection outside its profiles, or outside the own profile of the agent or workflow it runs, is refused, naming that profile: "This call names a connection that is not in profile '&lt;name&gt;'. Choose only connections of profile '&lt;name&gt;', or leave 'contexts' out."
 
 A schedule's runs reach only the connections its `profile` or `contexts` name; a schedule with neither reaches none of your connections. While any of your schedules has no profile, the Schedules page says "Since 2026-10-16, a schedule with no profile reaches none of your connections; choose one on its page."
 
