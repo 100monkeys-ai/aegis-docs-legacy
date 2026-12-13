@@ -146,8 +146,10 @@ When a profile does not allow a tool, the command prints the orchestrator's reas
 
 ```text
 aegis.secret.write was refused (403 Forbidden): This tool is not in the profile chosen for this conversation.
-Grant it at https://ask.myzaru.com/vault/profiles/5b0c1d2e-3f40-4152-8364-758697a8b9ca
+Grant it at https://ask.myzaru.com/vault/profiles/5b0c1d2e-3f40-4152-8364-758697a8b9ca, or choose another profile with `aegis profile use`.
 ```
+
+The orchestrator may refuse a stored profile, for example because it no longer exists. The command then prints the orchestrator's reason and the same line. The CLI never falls back to calling with no profile.
 
 ### `aegis profile list`
 
@@ -159,7 +161,7 @@ aegis profile list [--output <text|json|yaml>]
 
 ### `aegis profile use <name>`
 
-Name a profile in every tool call from now on, by its name or its id. The choice is stored with the session. A name that is not one of your profiles is refused, and the refusal lists the profiles you have. An API-key session cannot read your profiles, so it takes a profile's id only.
+Name a profile in every tool call made in the workspace you act in, by its name or its id. Each workspace keeps its own choice, stored with the session under the workspace's tenant id (or `personal`). A call never names a profile chosen in another workspace. A name that is not one of your profiles is refused, and the refusal lists the profiles you have. An API-key session cannot read your profiles, so it takes a profile's id only.
 
 ```bash
 aegis profile use Fundraising
@@ -168,7 +170,7 @@ aegis profile use --none
 
 ### `aegis profile clear`
 
-Name no profile from now on. This is the same as `aegis profile use --none`.
+Name no profile in the workspace you act in. Other workspaces keep their choices. This is the same as `aegis profile use --none`.
 
 ```bash
 aegis profile clear
@@ -176,7 +178,7 @@ aegis profile clear
 
 ### `aegis profile show`
 
-Show the profile your calls name, or `none (the account's defaults)`.
+Show the profile your calls name in the workspace you act in, or `none (the account's defaults)`.
 
 ```bash
 aegis profile show [--output <text|json|yaml>]
@@ -206,6 +208,12 @@ Act in a workspace from now on: `personal`, or a team's name or tenant id (a tea
 
 ```bash
 aegis workspace use 100monkeys
+```
+
+The profile chosen in that workspace applies from then on. If no profile is chosen there, the command prints one more line:
+
+```text
+No profile chosen for the team workspace 100monkeys.ai; the account's defaults apply. Choose one with `aegis profile use`.
 ```
 
 ---
@@ -474,7 +482,7 @@ Reports health for the local stack by default. With `--cluster`, it queries the 
 Above the local stack, it shows the session:
 
 - **Login:** how you signed in, as a device session or with an API key, and the environment.
-- **Profile:** the profile your calls name, by name and id, or `none (the account's defaults)`.
+- **Profile:** the profile your calls name in the workspace you act in, by name and id, or `none (the account's defaults)`.
 - **Key's profile:** on an API-key session only. This is the key's own profile as the orchestrator reports it. That profile governs every call. If the orchestrator cannot be reached, the line says that the key's stored profile applies.
 
 When you are signed in and have no local stack, `aegis status` shows the session alone.

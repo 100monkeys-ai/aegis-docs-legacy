@@ -114,7 +114,7 @@ aegis profile use Fundraising     # a profile's name or id
 aegis profile clear               # name none: the account's defaults apply
 ```
 
-The choice is stored with the session, and it is kept when you sign in again. `aegis status` and `aegis auth status` show it. When a profile does not allow a tool, the command prints the orchestrator's reason and the Zaru page where you can grant the tool.
+Each workspace keeps its own choice, stored with the session under the workspace's tenant id (or `personal`), and the choices are kept when you sign in again. `aegis profile use` and `aegis profile clear` act on the workspace you act in. When `aegis workspace use` switches to a workspace with no profile chosen, it says so in one line, and the account's defaults apply there. `aegis status` and `aegis auth status` show it. When a profile does not allow a tool, the command prints the orchestrator's reason and the Zaru page where you can grant the tool.
 
 ---
 
