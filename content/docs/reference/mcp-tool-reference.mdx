@@ -42,7 +42,7 @@ AEGIS tools are divided into three access tiers. The tier determines which calle
 
 A schedule tool acts only for a person: a service account, or an operator acting for no person, is refused. A mail tool acts only on a mailbox connection of the caller's own; see [Mail Tools](/docs/reference/builtin-tools#mail-tools).
 
-A call refused because the caller has not connected the tool's family, or because the profile chosen does not admit the tool, carries `error.needs` `{"family", "page"}` beside `code` and `message`, naming the Zaru Web page that resolves it. A tool the chosen profile does not admit is answered `403` `TOOL_NOT_IN_PROFILE`: "This tool is not in the profile chosen for this conversation." ([Refusals and Errors](/docs/reference/builtin-tools#refusals-and-errors)).
+A call refused because the caller has not connected the tool's family, or because the profile chosen does not admit the tool, carries `error.needs` `{"family", "page"}` beside `code` and `message`, naming the Zaru Web page that resolves it. A tool the chosen profile does not admit is answered `403` `TOOL_NOT_IN_PROFILE`: "This tool is not in the profile chosen for this conversation." ([Refusals and Errors](/docs/reference/builtin-tools#refusals-and-errors)). Every profile governs the `aegis.*` tools; a refused one's `error.needs` also carries `kind` `aegis_access`, with `tool`, `profile`, `preset`, `one_click`, `first_time` and `suggested_presets`, the grant that would allow it ([A Refused AEGIS Tool](/docs/reference/builtin-tools#a-refused-aegis-tool)).
 
 <Callout type="info">
   Volume, file, git, and script tools are available to every tier — Free, Pro,
@@ -62,6 +62,8 @@ registered by platform operators:
 `aegis.system.info`, `aegis.system.config`
 
 Through Zaru's MCP server, a connection reaches an operator SEAL session only while its API key holds an [operator escalation](/docs/zaru/mcp-tools#operator-escalation).
+
+`aegis.system.info` and `aegis.system.config` are also marked operator-only on their definition: whatever a context's allow-list says, the orchestrator refuses them `403` `OPERATOR_ONLY` to every caller who is not an operator or under an active operator escalation. See [the operator gate](/docs/deployment/configuring-security-contexts#the-operator-gate).
 
 ---
 
@@ -2171,6 +2173,8 @@ Returns system version, status, and capabilities.
 
 **Access:** Operator
 
+Operator-only: admitted only in the `aegis-system-operator` context, to an operator or a session under an active [operator escalation](/docs/zaru/mcp-tools#operator-escalation). Every other caller is refused `403` `OPERATOR_ONLY` ([the operator gate](/docs/deployment/configuring-security-contexts#the-operator-gate)).
+
 **`skip_judge`:** `true`
 
 _No parameters — accepts an empty object `{}`._
@@ -2192,6 +2196,8 @@ The `status` field is one of `healthy` or `unhealthy`.
 Returns the current node configuration.
 
 **Access:** Operator
+
+Operator-only: admitted only in the `aegis-system-operator` context, to an operator or a session under an active [operator escalation](/docs/zaru/mcp-tools#operator-escalation). Every other caller is refused `403` `OPERATOR_ONLY` ([the operator gate](/docs/deployment/configuring-security-contexts#the-operator-gate)).
 
 **`skip_judge`:** `true`
 
@@ -2416,7 +2422,7 @@ Create a directory in a user volume, including any missing parent directories.
 Manage SeaweedFS-backed git repository bindings. A _binding_ pairs a remote repository with a
 persistent volume mounted at `/workspace/{label}`. The clone is performed asynchronously —
 `aegis.git.clone` returns immediately with the binding in a `Pending`/`Cloning` state; use
-`aegis.git.status` to poll until ready. Every git step ends within 30 minutes; one that runs longer is stopped and the binding is `Failed` with `timed out`. A clone or refresh cut short by the orchestrator restarting is retried once, 35 to 40 minutes after it started; cut short again, the binding is `Failed` with the reason, and `aegis.git.refresh` tries again. A clone started by a run naming a repository by its URL finishes even when the caller stops waiting. `aegis.git.commit`, `aegis.git.push`, and `aegis.git.diff`
+`aegis.git.status` to poll until ready. Every git step ends within 30 minutes; one that runs longer is stopped and the binding is `Failed` with `timed out`. While a clone or refresh runs, it marks its binding every 5 minutes. One cut short by the orchestrator restarting is retried once, 41 to 46 minutes after its binding was last marked, so a retry never runs beside a git step that could still be running; cut short again, the binding is `Failed` with the reason, and `aegis.git.refresh` tries again. A clone or a refresh runs to its end even when the caller stops waiting. `aegis.git.commit`, `aegis.git.push`, and `aegis.git.diff`
 enable canvas-style write-back against the bound volume.
 
 **Inside a run.** `aegis.git.status`, `aegis.git.diff`, `aegis.git.commit` and `aegis.git.push` name one of the run's repositories by its label in `repository`, and never read a `binding_id`. A call that names no repository (absent or empty) takes the run's repository when the run holds exactly one, as if its label had been named; in a run holding two or more it is refused with "name one of this run's repositories by its label: &lt;labels&gt;", the run's labels in its order, and a label the run did not mount is refused with "repository '&lt;label&gt;' is not one of this run's repositories".

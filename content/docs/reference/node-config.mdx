@@ -269,8 +269,7 @@ spec:
   # ─── gRPC Auth ──────────────────────────────────────────────────────────────
   grpc_auth:
     enabled: true
-    exempt_methods:
-      - "/aegis.v1.InnerLoop/Generate"
+    exempt_methods: [] # full paths, e.g. "/aegis.runtime.v1.AegisRuntime/<Method>"
 
   # ─── Secrets (OpenBao) ──────────────────────────────────────────────────────
   secrets:
@@ -731,6 +730,7 @@ The platform ships with the following built-in contexts that are registered auto
 | `zaru-business`              | Chat/MCP  | Zaru Business tier chat surface                                                                  |
 | `zaru-enterprise`            | Chat/MCP  | Zaru Enterprise tier chat surface                                                                |
 | `aegis-system-operator`      | Operator  | Platform operators — all safe tools plus destructive and orchestrator commands                   |
+| `aegis-tenant-user`          | Chat/MCP  | Enterprise tenant users (`tenant-{slug}` realms) — the operator's tools less the orchestrator, attachment and delete tools |
 
 Entries in `spec.security_contexts` define **operator-provided** contexts that supplement the built-in list. Built-in context names cannot be redefined here.
 
@@ -846,10 +846,10 @@ Each threshold must be between 0.0 and 1.0, and an unknown key inside the block 
 
 Optional. Controls IAM/OIDC JWT enforcement on the gRPC endpoint. Requires `spec.iam`.
 
-| Key              | Type     | Default                          | Description                             |
-| ---------------- | -------- | -------------------------------- | --------------------------------------- |
-| `enabled`        | bool     | `true`                           | Enforce JWT validation on gRPC methods  |
-| `exempt_methods` | string[] | `[/aegis.v1.InnerLoop/Generate]` | gRPC method full paths exempt from auth |
+| Key              | Type     | Default | Description |
+| ---------------- | -------- | ------- | ----------- |
+| `enabled`        | bool     | `true`  | Enforce JWT validation on gRPC methods |
+| `exempt_methods` | string[] | `[]`    | Methods served without a token, each the full path gRPC serves it at: `/aegis.runtime.v1.AegisRuntime/<Method>` or `/aegis.cluster.v1.NodeClusterService/<Method>`. An entry in any other form matches nothing. |
 
 ---
 
