@@ -56,8 +56,8 @@ The list shows each active state with its provider, its number of objects and it
 
 ### A state's page
 
-- **Plan** reads every object at the provider and compares it with the state. Nothing is written. The report gives the drift line, then each object as `ok`, `changed` or `failed`, with a short difference.
-- **Apply** asks you to confirm, then sends the apply, as a host state's page does. The apply waits for your approval on its card on **Approvals**, and the page says "Waiting for your approval. The action runs once you approve it." Once you approve, only the objects that differ are written at the provider. Nothing is written until you approve, unless you have chosen "always allow" for the apply. Plan first to see what will change.
+- **Plan** reads every object at the provider and compares it with the state. Nothing is written. A state with many objects can take a few minutes; the page says it is planning until the report arrives. The report gives the drift line, then each object as `ok`, `changed` or `failed`, with a short difference.
+- **Apply** asks you to confirm, then sends the apply, as a host state's page does. The apply waits for your approval on its card on **Approvals**, and the page says "Waiting for your approval. The action runs once you approve it." The page reads the card until you answer it, and never sends the apply a second time. Once you approve, only the objects that differ are written at the provider, and the page shows the apply's report from the card. If you decline, the page says "The apply was declined. Nothing was changed."; if the card expires, apply again to raise a new one. Nothing is written until you approve, unless you have chosen "always allow" for the apply. Plan first to see what will change.
 - **Archive** asks you to confirm, then archives the state: it is no longer listed, planned or applied. Nothing is changed at the provider. The page returns to the list.
 - **Manifest** edits the state. **Save as version N** checks the manifest and stores the next version. Save before you plan or apply an edited manifest.
 
