@@ -189,7 +189,7 @@ Archives it. The answer is empty, `204`.
 
 Both take a SEAL envelope whose arguments are `name`, as the host-state routes do; an envelope signed for another state is refused `400` `route_mismatch`. Plan reads every object at the provider and compares it with the active version. It writes nothing and runs at once. Apply writes only the objects that differ, in the order listed, and stops at the first that fails.
 
-Apply waits for your approval. Unless you have set "always allow" for `aegis.provider_state.apply`, the route answers `202` with `{ "status": "approval_pending", "approval_id": "…" }`, and the apply runs once the card is approved. The approval request's `result` then holds the answer; `GET /v1/tool-approvals` lists your requests. Sending the apply again raises a second card.
+Apply waits for your approval. Unless you have set "always allow" for `aegis.provider_state.apply`, the route answers `202` with `{ "status": "approval_pending", "approval_id": "…" }`, and the apply runs once the card is approved. The approval request's `result` then holds the answer: read it with [`GET /v1/tool-approvals/{id}`](/docs/reference/rest-api), using the `approval_id`. The `GET /v1/tool-approvals` list leaves `result` out once a request is settled. Sending the apply again raises a second card.
 
 The answer:
 
