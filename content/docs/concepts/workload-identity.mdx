@@ -134,6 +134,24 @@ and binds one archive push by its `sub`:
 
 ---
 
+## The exchange
+
+A workload proves who it is at [`POST /v1/identity/token`](/docs/reference/rest-api#post-v1identitytoken), an RFC 8693 token exchange. It sends its OIDC token, the *subject token*, and names your workspace's id as `audience`. If the token passes, it gets back a short-lived AEGIS token for the one binding its claims match. The subject token is the only credential the exchange takes.
+
+Each check stops an attack:
+
+- **A forged token.** The signature is verified against the keys the issuer publishes at its `jwks_url`, with only the algorithms the issuer lists. `none` and `HS*` are never accepted. A key the issuer removes stops working at the next fetch of its keys.
+- **A token meant for someone else.** Its `aud` must carry your workspace's audience exactly. A token for another service, another deployment or another workspace is refused `token_audience_mismatch`.
+- **A stolen token, replayed.** Every token must carry a `jti`, and each `jti` is exchanged once, across every node of the deployment. Whoever presents it second, the thief or the real job, is refused `token_replayed`. A token that lives longer than the issuer's `max_token_lifetime_seconds` is refused, so a stolen one is useful only briefly.
+- **A token from code you didn't approve.** Only an active binding whose every claim matches can be chosen, and a pull request's `ref` is refused unless that binding allows it. The refusal does not tell the caller which claim differed; your workspace's audit record does.
+- **A token that matches more than one binding.** It gets no union of their reach. It is refused `binding_ambiguous` until the request names one binding with `scope=binding:<name>`.
+
+The AEGIS token lives for the binding's `token_ttl_seconds`, 300 s by default and never more than 900 s, however long the subject token had left. It names the binding and the binding's revision, and records where it came from: the subject token's `iss`, `sub` and matched claims, and for GitHub the repository, commit, ref, workflow and run. The subject token itself is never stored, logged or audited, only its SHA-256 fingerprint. Every route that takes a person's sign-in refuses the AEGIS token.
+
+Every exchange for your workspace's issuers is written to its audit log, as `identity.token_exchanged` or `identity.exchange_refused`. The full request, answer, refusal table and rate limits are in the [REST API reference](/docs/reference/rest-api#post-v1identitytoken).
+
+---
+
 ## Changes wait for a person
 
 Four tools change the registry: `aegis.identity.issuer.put`, `aegis.identity.issuer.delete`, `aegis.identity.binding.put` and `aegis.identity.binding.delete`. They change who may act in your workspace without a person, so:
@@ -154,5 +172,6 @@ Any member of the workspace may list its issuers and bindings, with `aegis.ident
 
 - [Management Tools: Workload Identity Tools](/docs/reference/management-tools#workload-identity-tools) — the five tools and their answers.
 - [REST API: Workload Identity](/docs/reference/rest-api#workload-identity) — the list routes.
-- [Node configuration: `spec.workload_identity`](/docs/reference/node-config#specworkload_identity) — the API origin an audience names.
+- [REST API: `POST /v1/identity/token`](/docs/reference/rest-api#post-v1identitytoken) — the exchange, its refusals and its limits.
+- [Node configuration: `spec.workload_identity`](/docs/reference/node-config#specworkload_identity) — the API origin an audience names, and the proxies whose client address is believed.
 - [Secrets and Identity](/docs/concepts/secrets-and-identity) — where the vault and sign-in fit.
