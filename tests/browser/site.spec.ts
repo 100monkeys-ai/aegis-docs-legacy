@@ -373,3 +373,40 @@ test('workload identity issuers and bindings are documented where a reader looks
   expect((await page.goto('/docs/reference/node-config'))?.status()).toBe(200);
   expect(await page.locator('#nd-page').innerText()).toContain('spec.workload_identity');
 });
+
+// The token exchange: the request, the answer and every refusal on the REST
+// reference, the address the refusal limit keys on in the node
+// configuration, and the exchange on the concept page.
+test('the workload identity token exchange is documented with every refusal', async ({ page }) => {
+  expect((await page.goto('/docs/reference/rest-api'))?.status()).toBe(200);
+  const rest = await page.locator('#nd-page').innerText();
+  expect(rest).toContain('/v1/identity/token');
+  expect(rest).toContain('urn:ietf:params:oauth:grant-type:token-exchange');
+  for (const reason of [
+    'exchange_malformed',
+    'unsupported_token_type',
+    'issuer_not_trusted',
+    'token_signature_invalid',
+    'token_audience_mismatch',
+    'token_expired',
+    'token_not_yet_valid',
+    'token_lifetime_too_long',
+    'token_missing_jti',
+    'token_replayed',
+    'no_binding_matches',
+    'pull_request_ref_refused',
+    'binding_ambiguous',
+    'rate_limited',
+    'issuer_keys_unavailable',
+    'exchange_unavailable',
+  ]) {
+    expect(rest, reason).toContain(reason);
+  }
+  expect((await page.goto('/docs/reference/node-config'))?.status()).toBe(200);
+  const config = await page.locator('#nd-page').innerText();
+  expect(config).toContain('trusted_proxies');
+  expect(config).toContain('CF-Connecting-IP');
+  expect(config).toContain('X-Forwarded-For');
+  expect((await page.goto('/docs/concepts/workload-identity'))?.status()).toBe(200);
+  expect(await page.locator('#nd-page').innerText()).toContain('/v1/identity/token');
+});
