@@ -17,6 +17,7 @@ The AEGIS Orchestrator exposes an HTTP API on port `8080` (default). All request
 | `POST /v1/webhooks/{source}` | HMAC-SHA256 signature with the registered source's secret: `X-Hub-Signature-256` or `X-Aegis-Signature: sha256=<hex>` |
 | `POST /v1/dispatch-gateway`  | Internal — no external auth (agent containers only)      |
 | `POST /v1/identity/token`   | The workload's OIDC token in the request body; see [`POST /v1/identity/token`](#post-v1identitytoken) |
+| `POST /v1/vault/machine-read` | The AEGIS token a workload got from the exchange, as `Authorization: Bearer`; see [Machine reads](#machine-reads) |
 | `GET /health`                | None                                                     |
 
 ### Service Account Tenant Delegation
@@ -543,7 +544,7 @@ A key acts in its workspace on every call it makes: SEAL attestation and tool di
 
 ## Vault API
 
-The vault is where AEGIS keeps credentials: the connections you store for your agents' tools, and the platform's own secret paths. These routes are how the web client, the CLI and an SDK manage it. Only the orchestrator reaches the secret store behind them, and only one route answers a stored value: your own key, read from your own signed-in session. In the tables below, the Scope column names who a route serves. Every route takes a Keycloak session; an `aegis_` API key is refused `401`.
+The vault is where AEGIS keeps credentials: the connections you store for your agents' tools, and the platform's own secret paths. These routes are how the web client, the CLI and an SDK manage it. Only the orchestrator reaches the secret store behind them, and two routes answer a stored value: your own key, read from your own signed-in session, and a workspace secret a workload identity's binding grants, read once per token ([Machine reads](#machine-reads)). In the tables below, the Scope column names who a route serves. Every route but the machine read takes a Keycloak session; an `aegis_` API key is refused `401`.
 
 ### Connections
 
@@ -608,6 +609,57 @@ A confidential client declared in the node configuration's `spec.vault.client_se
 | `DELETE` | `/v1/vault/client-secrets/{kind}/{id}` | Declared client | Delete it. |
 
 `{kind}` is `session` or `revocation`, and `{id}` is the client's own row id, a UUID. Only the declared client's service account, with a token from its client-credentials grant, may call these routes, and it reaches only the secrets it wrote: another client's secret answers `404` `{"error": "Client secret not found"}`, as one that does not exist. Every other caller is refused `403` `vault_client_not_declared`, "This client may not keep secrets in the vault.", and an `aegis_` API key `401`. A missing purpose is refused `400` `vault_purpose_required`, and a vault that cannot be read `503` `vault_unavailable`, as for a key's value.
+
+### Machine reads
+
+| Method | Path | Scope | Description |
+| ------ | ---- | ----- | ----------- |
+| `POST` | `/v1/vault/machine-read` | A workload's AEGIS token | One field of one secret in the workspace's secret store, once per token. |
+
+A workload that has exchanged its OIDC token at [`POST /v1/identity/token`](/docs/reference/rest-api#post-v1identitytoken) reads a secret its binding grants. Send the AEGIS token as `Authorization: Bearer <token>` and the body `{"path": "<path>", "field": "<field>"}`, at most 4 KiB. The path is relative to the workspace's secret store, the one [`aegis.secret.write`](/docs/reference/builtin-tools#secret-tools) writes with `store: workspace`, and `<path>#<field>` must be exactly one of the binding's `vault_paths`.
+
+```bash
+curl -s https://api.myzaru.com/v1/vault/machine-read \
+  -H "Authorization: Bearer $AEGIS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"path": "deploy/registry", "field": "token"}'
+```
+
+**Response `200`**, with `Cache-Control: no-store`:
+
+```json
+{
+  "path": "deploy/registry",
+  "field": "token",
+  "version": 3,
+  "value": "<the value>"
+}
+```
+
+`version` is the secret's stored version that was read.
+
+**Each token reads each granted path and field once.** The read is recorded before the vault is read, shared by every node of the deployment, so a second read of the same `<path>#<field>` with the same token is refused `409` `already_read`, on any node. A read that is refused after that point, `404` `secret_not_found` or `503` `vault_unavailable`, has still used its one read. Exchange a fresh token to read again.
+
+**The token's binding is read again on every call.** If the binding has been deleted, disabled or put again since the token was issued, or its issuer has been deleted or disabled, the read is refused `binding_withdrawn`. Nothing else revokes an AEGIS token; it ends with its binding, or at its `exp`.
+
+**Refusals**, checked in this order, carry the exchange's body shape, `{"error", "error_description", "reason"}`, and `Cache-Control: no-store`:
+
+| Status | `error` | `reason` | `error_description` |
+| ------ | ------- | -------- | ------------------- |
+| `401` | `invalid_token` | `machine_token_invalid` | "The machine token is not valid: its signature, expiry, type or audience is wrong. Exchange a fresh token." Also no token at all. Carries `WWW-Authenticate: Bearer error="invalid_token"`. |
+| `403` | `access_denied` | `binding_withdrawn` | "The binding this token was issued under has been removed, deactivated or changed. Exchange a fresh token." |
+| `429` | `slow_down` | `rate_limited` | "Too many calls with this token. Try again in a moment." More than 30 calls a minute with one token, counted on each node. |
+| `400` | `invalid_request` | `read_malformed` | "The read request must be a JSON object with a string path and field." Also an empty `path` or `field`, any other member, or a body over 4 KiB. |
+| `403` | `insufficient_scope` | `path_not_granted` | "This identity may not read &lt;path&gt;#&lt;field&gt;." |
+| `409` | `already_used` | `already_read` | "This token has already read &lt;path&gt;#&lt;field&gt;. Exchange a fresh token." |
+| `404` | `not_found` | `secret_not_found` | "No secret is stored at &lt;path&gt;#&lt;field&gt;." Also a secret without that field. |
+| `503` | `temporarily_unavailable` | `vault_unavailable` | "The vault is unavailable. Try again shortly." Also when the read's audit row can't be written, and on a node with no database or no `spec.workload_identity.api_origin`. |
+
+`secret_not_found` is answered only after the grant check passes, so an ungranted path answers `403` whether or not it exists, and the read can't be used to find out which paths exist.
+
+**The value** is held in memory only until the answer is built. It is never written to a log line, trace, event, error or audit row.
+
+**The audit record.** A read writes `vault.machine_value_read` before it answers, and a refusal writes `vault.machine_value_refused`, with the refusal's `reason` as its outcome. The row carries the path, the field, the version read, the binding and its revision, the token's `src` claims, the subject token's fingerprint (`src_fp`), the token's `jti` and the outcome; never the value, nor anything derived from it. A token that is not valid is logged by the node and audited to no workspace, as no verified binding stands behind it. A read whose row can't be written answers `503` `vault_unavailable` and no value.
 
 ### Who may call each operation
 

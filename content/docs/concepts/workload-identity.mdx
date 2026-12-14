@@ -146,9 +146,22 @@ Each check stops an attack:
 - **A token from code you didn't approve.** Only an active binding whose every claim matches can be chosen, and a pull request's `ref` is refused unless that binding allows it. The refusal does not tell the caller which claim differed; your workspace's audit record does.
 - **A token that matches more than one binding.** It gets no union of their reach. It is refused `binding_ambiguous` until the request names one binding with `scope=binding:<name>`.
 
-The AEGIS token lives for the binding's `token_ttl_seconds`, 300 s by default and never more than 900 s, however long the subject token had left. It names the binding and the binding's revision, and records where it came from: the subject token's `iss`, `sub` and matched claims, and for GitHub the repository, commit, ref, workflow and run. The subject token itself is never stored, logged or audited, only its SHA-256 fingerprint. Every route that takes a person's sign-in refuses the AEGIS token.
+The AEGIS token lives for the binding's `token_ttl_seconds`, 300 s by default and never more than 900 s, however long the subject token had left. It names the binding and the binding's revision, and records where it came from: the subject token's `iss`, `sub` and matched claims, and for GitHub the repository, commit, ref, workflow and run. The subject token itself is never stored, logged or audited, only its SHA-256 fingerprint. Every route that takes a person's sign-in refuses the AEGIS token; the [machine read](#machine-reads) accepts it.
 
 Every exchange for your workspace's issuers is written to its audit log, as `identity.token_exchanged` or `identity.exchange_refused`. The full request, answer, refusal table and rate limits are in the [REST API reference](/docs/reference/rest-api#post-v1identitytoken).
+
+---
+
+## Machine reads
+
+A workload reads a secret its binding grants at [`POST /v1/vault/machine-read`](/docs/reference/rest-api#machine-reads), with its AEGIS token as `Bearer` and the body `{"path", "field"}`. The answer is the value and the version read, with `Cache-Control: no-store`.
+
+- **Only what the binding lists.** `<path>#<field>` must be exactly one of the binding's `vault_paths`, in your workspace's secret store. Anything else is refused `path_not_granted`, whether or not it exists, so a token can't probe which secrets exist.
+- **Once per token.** Each AEGIS token reads each granted path and field once, across every node; a second read is refused `already_read`. A stolen token is worth at most one read of each path its binding lists, within its few minutes of life. A job that needs a value twice exchanges again.
+- **The binding as it stands now.** Every read checks the binding again. A binding that has been deleted, disabled or put again since the token was issued, or whose issuer has been deleted or disabled, refuses the read `binding_withdrawn`. Narrowing a binding takes effect on the next read.
+- **Never the value in a record.** The value is held in memory only until the answer is built. It is never logged, and the audit row of a read, `vault.machine_value_read`, carries the path, field, version, binding, the token's origin and the subject token's fingerprint, never the value or anything derived from it.
+
+No route but the machine read accepts an AEGIS token. It never reads a credential you keep in [The Vault](/docs/zaru/vault), and no tool answers a value.
 
 ---
 
@@ -173,5 +186,6 @@ Any member of the workspace may list its issuers and bindings, with `aegis.ident
 - [Management Tools: Workload Identity Tools](/docs/reference/management-tools#workload-identity-tools) — the five tools and their answers.
 - [REST API: Workload Identity](/docs/reference/rest-api#workload-identity) — the list routes.
 - [REST API: `POST /v1/identity/token`](/docs/reference/rest-api#post-v1identitytoken) — the exchange, its refusals and its limits.
+- [REST API: Machine reads](/docs/reference/rest-api#machine-reads) — `POST /v1/vault/machine-read` and its refusals.
 - [Node configuration: `spec.workload_identity`](/docs/reference/node-config#specworkload_identity) — the API origin an audience names, and the proxies whose client address is believed.
 - [Secrets and Identity](/docs/concepts/secrets-and-identity) — where the vault and sign-in fit.
