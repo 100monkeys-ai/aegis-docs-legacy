@@ -5,7 +5,7 @@ description: HTTP reference for host states, host-state secrets, provider states
 
 # Configuration API
 
-These routes register and read configuration, and they plan or apply a host state. Provider states are planned and applied by the `provider-apply` workflow, not by a `/plan` or `/apply` route. The model is [Host state](/docs/concepts/host-state) and [Provider state](/docs/concepts/provider-state). The guides are [Managing host state](/docs/guides/host-state), [Delivering host state](/docs/guides/host-state-workflows), and [Managing provider state](/docs/guides/provider-state).
+These routes register and read configuration, and they plan or apply a host state or a provider state. The model is [Host state](/docs/concepts/host-state) and [Provider state](/docs/concepts/provider-state). The guides are [Managing host state](/docs/guides/host-state), [Delivering host state](/docs/guides/host-state-workflows), and [Managing provider state](/docs/guides/provider-state).
 
 The read routes and the host-state secret routes take a user bearer token in `Authorization: Bearer <token>`, and the caller's tenant the same way as the [Edge REST API](/docs/reference/edge-rest-api). Every action route takes a SEAL envelope instead; see [Sealed calls](#sealed-calls). In Zaru, the tenant is the workspace you have open. Responses are JSON unless a route answers with an empty body.
 
@@ -40,6 +40,8 @@ Each action route below takes a [SEAL envelope](/docs/gateway/seal-protocol) as 
 | `POST /v1/provider-states/validate` | `aegis.provider_state.validate` | — |
 | `PUT /v1/provider-states/{name}` | `aegis.provider_state.update` | `name` |
 | `DELETE /v1/provider-states/{name}` | `aegis.provider_state.archive` | `name` |
+| `POST /v1/provider-states/{name}/plan` | `aegis.provider_state.plan` | `name` |
+| `POST /v1/provider-states/{name}/apply` | `aegis.provider_state.apply` | `name` |
 | `POST /v1/provider-registrations` | `aegis.provider_state.provider.put` | — |
 | `PUT /v1/provider-registrations/{name}` | `aegis.provider_state.provider.put` | `registration.name` |
 | `DELETE /v1/provider-registrations/{name}` | `aegis.provider_state.provider.delete` | `name` |
@@ -181,7 +183,15 @@ Registers the next version. Refused when `metadata.name` is not `{name}`.
 
 Archives it. The answer is empty, `204`.
 
-Plan and apply are the workflow actions `provider_state_plan` and `provider_state_apply`. The built-in workflow that runs them is `provider-apply`. See [Managing provider state](/docs/guides/provider-state).
+### `POST /v1/provider-states/{name}/plan`
+
+Reads every object at the provider and compares it with the state. Nothing is written. The answer is the run, `{ "name", "version", "check": true, "changed", "failed", "resources" }`, with each resource `ok`, `changed`, or `failed` and a short diff. A state with many objects can take minutes.
+
+### `POST /v1/provider-states/{name}/apply`
+
+Writes the objects that differ. It waits on your approval card, so the route answers `202` with `{ "status": "approval_pending", "approval_id": "…" }`. Once you approve, the card's record holds the run, with `check: false`. Read it with `GET /v1/tool-approvals/{id}`, and don't send the apply again: a second call raises a new card.
+
+In a workflow, plan and apply are the actions `provider_state_plan` and `provider_state_apply`, which the built-in workflow `provider-apply` runs. See [Managing provider state](/docs/guides/provider-state).
 
 ## Provider registrations
 
