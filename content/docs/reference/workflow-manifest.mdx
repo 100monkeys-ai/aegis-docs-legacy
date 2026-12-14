@@ -467,7 +467,7 @@ The entry names a revision of the tree, not a lane: a run that works on a lane's
 
 | Refusal | When |
 |---|---|
-| "trees must be [{workspace, path, revision}]: one tree, naming its Carbon Forge workspace, its path and the revision the run starts from" | Any other shape: more than one entry, an unknown field, an empty workspace or path, or a revision that is not a number. |
+| "trees must be [\{workspace, path, revision\}]: one tree, naming its Carbon Forge workspace, its path and the revision the run starts from" | Any other shape: more than one entry, an unknown field, an empty workspace or path, or a revision that is not a number. |
 | "this node has no Carbon Forge tree service, so a run cannot be given trees" | The node cannot materialize a tree. |
 | "trees are given to a workflow run at its start, never to an agent execution" | An agent's run names `trees`. |
 | "this run holds no tree" | A step mounts `tree` in a run whose start named none. |
