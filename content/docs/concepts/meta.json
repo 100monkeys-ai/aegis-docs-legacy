@@ -8,6 +8,7 @@
     "swarms",
     "tenants",
     "secrets-and-identity",
+    "workload-identity",
     "seal-gateway",
     "storage-gateway",
     "stimulus-response",

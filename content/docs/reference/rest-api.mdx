@@ -629,6 +629,24 @@ Each of these acts appends one row to the orchestrator's audit log: a value read
 
 ---
 
+## Workload Identity
+
+The OIDC issuers your workspace trusts and the bindings under each ([Workload Identity](/docs/concepts/workload-identity)). These routes only list them. Every change is one of the approval-gated `aegis.identity.*` tools ([Management Tools](/docs/reference/management-tools#workload-identity-tools)); nothing writes them over REST.
+
+| Method | Path | Description |
+| ------ | ---- | ----------- |
+| `GET` | `/v1/identity/issuers` | The workspace's issuers, `{"count", "issuers"}`. |
+| `GET` | `/v1/identity/bindings` | The workspace's bindings, `{"count", "bindings"}`. |
+
+The workspace is the one the request acts in: your own, or a team's you are an active member of. Every member may list a team's issuers and bindings.
+
+- An issuer carries `id`, `tenant_id`, `name`, `issuer`, `jwks_url`, `kind`, `audience`, `algorithms`, `max_token_lifetime_seconds`, `run_url_template`, `status`, `created_by`, `created_at` and `updated_at`.
+- A binding carries `id`, `issuer_id`, `tenant_id`, `name`, `claim_matches`, `allow_pull_request_refs`, `profile`, `security_context`, `vault_paths`, `token_ttl_seconds`, `status`, `revision`, `created_by`, `created_at` and `updated_at`.
+
+A request with no sign-in is refused `401` `{"error": "Authentication required"}`. An operator's session or a service account is refused `403` `{"error": "A workspace's workload identities are read by its members."}`. A node with no workload identity registry answers `503` `{"error": "Workload identity is not available on this node."}`.
+
+---
+
 ## SEAL Endpoints
 
 ### `POST /v1/seal/attest`

@@ -1,0 +1,158 @@
+---
+title: Workload Identity
+description: How a workspace trusts an OIDC issuer, such as GitHub Actions, and binds the claims of its tokens to a profile, a security context and the vault paths a workload may read, with no stored key.
+---
+
+# Workload Identity
+
+A workload identity lets a machine act in your workspace without a stored key. A CI job, or any other system that can obtain an OIDC token about itself, proves who it is with that token, and your workspace decides what it may do. Nothing long-lived is kept on the machine's side.
+
+Your workspace holds two kinds of record:
+
+- An **issuer**: an OIDC issuer you trust, such as GitHub Actions, with the address of its signing keys and the audience its tokens must carry.
+- A **binding**, under an issuer: the claims a token must carry, and what a workload holding such a token reaches. That is a profile, one security context and the vault paths it may read.
+
+Both are data of your workspace. Every change to them waits for a person's approval, and every change is audited. The tools are listed in [Management Tools](/docs/reference/management-tools#workload-identity-tools), and the routes that list them are in the [REST API reference](/docs/reference/rest-api#workload-identity).
+
+---
+
+## Issuers
+
+| Field | Rule |
+| --- | --- |
+| `name` | Your label: 1 to 64 letters, digits, `-`, `_` or `.`. |
+| `issuer` | The exact `iss` of the issuer's tokens, an `https` URL. A workspace trusts at most one issuer per `iss`. |
+| `jwks_url` | Where the issuer publishes its signing keys: an `https` URL on the issuer's own host. |
+| `kind` | `github` or `generic`. The kind decides which claims a binding must match. |
+| `audience` | The exact `aud` the issuer's tokens must carry: your deployment's API origin followed by `/tenants/<workspace id>`. |
+| `algorithms` | One or both of `RS256` and `ES256`. |
+| `max_token_lifetime_seconds` | The longest an issuer's token may live, from its `iat` to its `exp`: 1 to 3600, default 3600. |
+| `run_url_template` | Optional. An `https` URL with `{claim}` placeholders, filled from a token's claims to link the run that presented it. |
+| `status` | `active` (the default) or `disabled`. |
+
+An issuer of kind `github` is GitHub Actions, `https://token.actions.githubusercontent.com`, and nothing else. Every other issuer is of kind `generic`.
+
+**Keys on the issuer's own host.** A `jwks_url` on any other host is refused, so an issuer can't be registered with keys an attacker publishes elsewhere.
+
+**An audience that names your workspace.** The `audience` must be exactly `<API origin>/tenants/<workspace id>`, for example `https://api.myzaru.com/tenants/t-…` for a team. Any other audience is refused. That stops audience confusion: a token minted for another service, another AEGIS deployment or another workspace of this deployment does not carry your workspace's audience, so it can't be used here.
+
+**GitHub's default audience is refused.** A GitHub Actions token carries `https://github.com/<owner>` as its audience unless the workflow asks for another. Any workflow in the owner's repositories can request that token without asking for AEGIS, so it proves nothing about intent and can't be registered. The workflow must request your workspace's audience by name. The refusal says which audience to use.
+
+A node configured without an API origin refuses every issuer put: "Workload identity is not configured on this node: it has no API origin to name a workspace by." The setting is [`spec.workload_identity.api_origin`](/docs/reference/node-config#specworkload_identity).
+
+---
+
+## Bindings
+
+| Field | Rule |
+| --- | --- |
+| `name` | 1 to 64 letters, digits, `-`, `_` or `.`, unique under its issuer. |
+| `claim_matches` | Claim name to the exact value a token must carry. At least one claim and at most 32. |
+| `allow_pull_request_refs` | Whether a token whose `ref` is a pull request's (`refs/pull/…`) may match. Default `false`. |
+| `profile` | The id of an active profile of this workspace. It bounds the tools a workload may use, as an API key's profile does. |
+| `security_context` | The one security context a workload's session may use. It must be a security context the node knows. |
+| `vault_paths` | Up to 64 `<path>#<field>` entries under your workspace's secret store that the workload may read. |
+| `token_ttl_seconds` | How long the AEGIS token issued for this binding lives: 60 to 900, default 300. |
+| `status` | `active` (the default) or `disabled`. |
+
+Each binding also carries a `revision`, which changes every time the binding is put again.
+
+**Exact matches only.** Every claim a binding names must be present in the token and equal to the value, as a string. A numeric claim is compared as its decimal string, so `"repository_id": 123456` and `"repository_id": "123456"` match the same token. There are no wildcards or patterns.
+
+**One binding, one reach.** A token is matched against the bindings of its issuer. It gets exactly one binding's reach, never a union of several.
+
+**Vault paths stay inside the store.** Each entry is `<path>#<field>`, relative to your workspace's secret store, the one [`aegis.secret.write`](/docs/reference/builtin-tools#secret-tools) writes. A path that is absolute, climbs out with `..`, names no field, or has a segment outside `[A-Za-z0-9._-]` is refused when the binding is put.
+
+### GitHub Actions: claims that can't be borrowed
+
+A binding of a `github` issuer must match:
+
+- **`repository_id` and `repository_owner_id`**, GitHub's numeric ids. A repository or owner name can be freed and taken by someone else, and a deleted repository can be recreated under the same name. The numeric ids are never reused, so a binding that matches them matches nothing after a rename, a transfer to a squatter, or a delete. You may add `repository` and `repository_owner` as well, but a binding whose only repository match is a name is refused: "a repository matched by name alone is refused: names can be reused; match GitHub's numeric `repository_id` and `repository_owner_id`". Each id must be a decimal number.
+- **At least one of `ref` and `environment`.** A binding with neither would accept a token from any branch or tag of the repository.
+
+Pin these too, as each one closes a path:
+
+- **`ref`**, for example `refs/heads/main`, keeps tokens from other branches and tags out.
+- **`workflow_ref`**, the workflow file and the ref it ran from, for example `<owner>/<repo>/.github/workflows/deploy.yml@refs/heads/main`. A `pull_request_target` job runs with `ref` set to the base branch, so `ref` alone can't tell it apart from a push to that branch. Its `workflow_ref` names a different file or run, so pinning `workflow_ref`, and if you like `event_name` as `push`, refuses it.
+- **`environment`.** GitHub issues no token to a job that names an environment with required reviewers until a reviewer approves it. A binding that requires that environment makes a person's say-so a condition of every token it accepts.
+
+**Pull-request refs are refused unless you allow them.** A `pull_request` job, from a fork or from a branch of the same repository, runs the pull request's own workflow code with `ref` set to `refs/pull/<n>/merge`. A binding refuses such a token unless its `allow_pull_request_refs` is `true`, even when the binding names no `ref` at all, for example one that matches only `environment`. A binding whose own `ref` is a pull request's is refused when it is put, unless it sets `allow_pull_request_refs`.
+
+GitHub's `sub` is built from names, so a `github` binding need not match it.
+
+An example binding for deploys from `main` of one repository:
+
+```json
+{
+  "issuer": "https://token.actions.githubusercontent.com",
+  "name": "deploy-main",
+  "claim_matches": {
+    "repository_id": "123456789",
+    "repository_owner_id": "987654321",
+    "ref": "refs/heads/main",
+    "workflow_ref": "acme/infra/.github/workflows/deploy.yml@refs/heads/main",
+    "environment": "production"
+  },
+  "profile": "<profile id>",
+  "security_context": "<security context>",
+  "token_ttl_seconds": 300
+}
+```
+
+### Any other issuer: `sub`, exactly
+
+A binding of an issuer of kind generic must match `sub` exactly. It may match other claims as well. A generic issuer may serve many customers from one `iss`, so `sub` is what tells one workload from another. A binding that matches anything less would accept every workload the issuer mints for.
+
+**Carbon Forge as an example generic issuer.** Carbon Forge mints tokens for an archive push. Its tokens are signed ES256, live 120 seconds and carry a fresh `jti` each time. Its own side is described in [Machine identity](https://carbonforge.dev/docs/p/guides/machine-identity). To trust it, a workspace registers:
+
+```json
+{
+  "issuer": "https://carbonforge.dev",
+  "name": "carbon-forge",
+  "jwks_url": "https://carbonforge.dev/.well-known/jwks.json",
+  "kind": "generic",
+  "audience": "https://api.myzaru.com/tenants/<workspace id>",
+  "algorithms": ["ES256"],
+  "max_token_lifetime_seconds": 300
+}
+```
+
+and binds one archive push by its `sub`:
+
+```json
+{
+  "issuer": "https://carbonforge.dev",
+  "name": "archive-push",
+  "claim_matches": {
+    "sub": "carbon-forge:instance:<instance id>:workspace:<workspace id>:tree:<tree id>:archive-push"
+  },
+  "profile": "<profile id>",
+  "security_context": "<security context>",
+  "vault_paths": ["carbon-forge/archives/gitlab/<repository>#token"]
+}
+```
+
+---
+
+## Changes wait for a person
+
+Four tools change the registry: `aegis.identity.issuer.put`, `aegis.identity.issuer.delete`, `aegis.identity.binding.put` and `aegis.identity.binding.delete`. They change who may act in your workspace without a person, so:
+
+- **Every call waits for your approval.** "Always allow" is refused for them, and no standing allow lets one through ([Tool calls that wait on every call](/docs/workflows/human-approvals#tool-calls-that-wait-on-every-call)).
+- **A person makes them, from their own session.** In your own workspace, that is you. In a team's workspace, only a manager of the team (an owner or an admin) may: "Only a manager of this team (an owner or an admin) may change its workload identities." An agent running in a workflow or a task can't call them.
+- **The card shows the whole record**: the record as you put it, and the record as it now stands, under `current`.
+- **Every rule is checked twice**: when the call arrives, so a change that would be refused never reaches you, and again when you approve it.
+- **Each change is written with its audit row**, in one transaction. The row's action is `identity.issuer_put`, `identity.issuer_deleted`, `identity.binding_put` or `identity.binding_deleted`, and it carries the record before and after. Neither record holds a secret.
+
+An issuer is deleted only once it has no bindings. Until then the delete is refused with `The issuer "<issuer>" still has <n> binding(s); delete them first.`
+
+Any member of the workspace may list its issuers and bindings, with `aegis.identity.list` or the REST routes. Nothing writes them over REST, and there is no CLI command for them.
+
+---
+
+## Learn more
+
+- [Management Tools: Workload Identity Tools](/docs/reference/management-tools#workload-identity-tools) — the five tools and their answers.
+- [REST API: Workload Identity](/docs/reference/rest-api#workload-identity) — the list routes.
+- [Node configuration: `spec.workload_identity`](/docs/reference/node-config#specworkload_identity) — the API origin an audience names.
+- [Secrets and Identity](/docs/concepts/secrets-and-identity) — where the vault and sign-in fit.
