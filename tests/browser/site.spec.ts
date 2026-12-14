@@ -34,6 +34,7 @@ const docsPages = [
   'workflows/workflow-visualization',
   'concepts/agents',
   'concepts/security-model',
+  'concepts/workload-identity',
   'concepts/provider-state',
   'guides/authentication',
   'guides/edge-key-rotation',
@@ -332,4 +333,43 @@ test('the pages say what changed on 2026-12-08', async ({ page }) => {
   expect(await page.locator('#nd-page').innerText()).toContain('A read the provider refuses');
   expect((await page.goto('/docs/deployment/active-active-cluster'))?.status()).toBe(200);
   expect(await page.locator('#nd-page').innerText()).toContain('host_edge');
+});
+
+// Workload identity: the trust a workspace registers, the four changes that
+// wait for a person on every call, the routes that list them, and the node
+// setting an issuer's audience is built from.
+test('workload identity issuers and bindings are documented where a reader looks', async ({ page }) => {
+  expect((await page.goto('/docs/concepts/workload-identity'))?.status()).toBe(200);
+  const concept = await page.locator('#nd-page').innerText();
+  for (const phrase of [
+    'repository_id',
+    'repository_owner_id',
+    'https://github.com/<owner>',
+    'workflow_ref',
+    'allow_pull_request_refs',
+    'kind generic',
+  ]) {
+    expect(concept, phrase).toContain(phrase);
+  }
+  expect((await page.goto('/docs/reference/management-tools'))?.status()).toBe(200);
+  const tools = await page.locator('#nd-page').innerText();
+  for (const tool of [
+    'aegis.identity.list',
+    'aegis.identity.issuer.put',
+    'aegis.identity.issuer.delete',
+    'aegis.identity.binding.put',
+    'aegis.identity.binding.delete',
+  ]) {
+    expect(tools, tool).toContain(tool);
+  }
+  expect((await page.goto('/docs/reference/mcp-tool-reference'))?.status()).toBe(200);
+  expect(await page.locator('#nd-page').innerText()).toContain('aegis.identity.binding.put');
+  expect((await page.goto('/docs/workflows/human-approvals'))?.status()).toBe(200);
+  expect(await page.locator('#nd-page').innerText()).toContain('aegis.identity.issuer.put');
+  expect((await page.goto('/docs/reference/rest-api'))?.status()).toBe(200);
+  const rest = await page.locator('#nd-page').innerText();
+  expect(rest).toContain('/v1/identity/issuers');
+  expect(rest).toContain('/v1/identity/bindings');
+  expect((await page.goto('/docs/reference/node-config'))?.status()).toBe(200);
+  expect(await page.locator('#nd-page').innerText()).toContain('spec.workload_identity');
 });
