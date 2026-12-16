@@ -33,7 +33,7 @@ A change applies from the client's next request; the client does not need to sig
 
 ## Revoking a Client
 
-**Revoke** signs the client out at once: its next request is refused, and it can connect again only by asking you to sign in. Revoking a CLI sign-in ends its session, so its refresh token stops working; the access token the CLI holds works only until it expires, and then `aegis auth login` is needed again. Revoking one client leaves the others and your API keys as they are.
+**Revoke** signs the client out at once: its next request is refused, and it can connect again only by asking you to sign in. Revoking a CLI sign-in also ends its session. Its next command is refused with "This aegis CLI sign-in was revoked in Zaru. Run aegis auth login to sign in again." Revoking one client leaves the others and your API keys as they are.
 
 A client also stops being signed in when it goes unused for 30 days; while it is used at least once in every 30 days, it stays signed in.
 
