@@ -187,7 +187,7 @@ Alias for `aegis.task.wait`. Blocks server-side until an agent execution reaches
 
 Performs strict deterministic and semantic validation on a workflow before registering it. This is the preferred way to deploy complex workflows.
 
-This is the MCP equivalent of `aegis workflow deploy`; set `force: true` when you intentionally want to overwrite an existing workflow with the same name and version.
+This is the MCP equivalent of `aegis workflow deploy`; set `force: true` when you intentionally want to overwrite an existing workflow with the same name and version. A manifest that declares `approval: unattended` anywhere is refused: an agent does not consent for a person, so register it with `aegis workflow deploy` or the REST API (see [A run's approvals](/docs/reference/workflow-manifest#a-runs-approvals-approval-and-specapprovals)).
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
@@ -945,7 +945,7 @@ Validates a manifest YAML string against its canonical schema without deploying 
 | `kind` | `string` | ✅ | — | The manifest kind to validate against: `"agent"` or `"workflow"`. |
 | `manifest_yaml` | `string` | ✅ | — | The manifest YAML text to validate. |
 
-**Returns:** A JSON object with `valid` (boolean) and an optional `errors` array listing any validation failures.
+**Returns:** A JSON object with `valid` (boolean) and an optional `errors` array listing any validation failures. A workflow the schema admits is also checked as registration parses it, so an `approval` on an action that does not touch the world, or a `spec.approvals` pattern that names no tool, is an error here too.
 
 ---
 
