@@ -247,7 +247,7 @@ Either signal flips the request to `IdentityKind::ServiceAccount`, after which t
 
 ### Fail-closed posture
 
-A SEAL invocation that arrives without a parseable, non-empty `tenant_id` claim is rejected with `401` before downstream handlers run. Earlier behavior fell back to `None` and inherited shared-tenant scope; that path was a tenant-isolation leak and has been removed. There is no legitimate code path that produces an empty `TenantContext` for an authenticated call.
+A SEAL invocation that arrives without a parseable, non-empty `tenant_id` claim is rejected with `401` before downstream handlers run. No authenticated call runs with an empty `TenantContext` or inherits the shared tenant's scope.
 
 Every mismatch produces an audit event with the JWT subject, the asserted tenant, and the expected tenant. Watch for these in Loki under `gateway_event="TenantMismatch"`.
 
