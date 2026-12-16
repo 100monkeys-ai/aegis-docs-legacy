@@ -22,6 +22,10 @@ The run acts as the person who registered the source, in the source's workspace,
 
 Senders retry. A delivery that carries `X-GitHub-Delivery` is accepted once; a replay is answered `409` and starts nothing.
 
+## Stimuli sent with a person's token
+
+A system that holds a person's token, such as Carbon Forge running a pipeline, sends `POST /v1/stimuli` instead of a signed delivery. It names the workflow to start, and the run acts as the token's person in the token's workspace. Each stimulus carries an idempotency key: the first answer is `202` with the run, a repeat within 24 hours is answered `200` with that same run, and nothing new starts. A stimulus for a proposed change is refused. See the [REST API reference](/docs/reference/rest-api#post-v1stimuli).
+
 ## See Also
 
 - [Configuring Webhooks](/docs/deployment/configuring-webhooks) — register a source, sign deliveries, test with curl
