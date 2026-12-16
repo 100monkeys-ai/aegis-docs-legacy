@@ -33,6 +33,8 @@ jobs:
         run: npm run facing-text:check
       - name: Identifier check
         run: npm run identifier:check
+      - name: Action table check
+        run: npm run action-table:check
       - run: npm ci
       - name: Build
         env:
