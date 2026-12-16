@@ -195,6 +195,6 @@ spec:
           target: APPLY_FAILED
 ```
 
-Registering the version is the consent. Only the workspace's own person, or an owner or admin of its team, registers a version that declares `unattended`, and an agent never does. For `aegis.host_state.apply`, `aegis.provider_state.apply` and `aegis.edge.fleet.invoke`, each tool's warning is shown at registration and acknowledged there, never per run. A new version is a new consent, and a run keeps the version it started from. A platform-wide workflow's runs always ask. See [A run's approvals](/docs/reference/workflow-manifest#a-runs-approvals-approval-and-specapprovals).
+Registering the version is the consent. Only the workspace's own person, or an owner or admin of its team, registers a version that declares `unattended`. An agent that registers one raises a card instead, and your approval of it registers that exact manifest. For `aegis.host_state.apply`, `aegis.provider_state.apply` and `aegis.edge.fleet.invoke`, each tool's warning is shown at registration and acknowledged there, never per run. A new version is a new consent, and a run keeps the version it started from. A platform-wide workflow's runs always ask; register your own copy of it to declare `unattended`. See [A run's approvals](/docs/reference/workflow-manifest#a-runs-approvals-approval-and-specapprovals).
 
 The [infrastructure workflow templates](/docs/guides/host-state-workflows) build the whole plan, apply, and verify sequence.

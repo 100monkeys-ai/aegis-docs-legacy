@@ -187,7 +187,7 @@ Alias for `aegis.task.wait`. Blocks server-side until an agent execution reaches
 
 Performs strict deterministic and semantic validation on a workflow before registering it. This is the preferred way to deploy complex workflows.
 
-This is the MCP equivalent of `aegis workflow deploy`; set `force: true` when you intentionally want to overwrite an existing workflow with the same name and version. A manifest that declares `approval: unattended` anywhere is refused: an agent does not consent for a person, so register it with `aegis workflow deploy` or the REST API (see [A run's approvals](/docs/reference/workflow-manifest#a-runs-approvals-approval-and-specapprovals)).
+This is the MCP equivalent of `aegis workflow deploy`; set `force: true` when you intentionally want to overwrite an existing workflow with the same name and version. A manifest that declares `approval: unattended` anywhere is not registered by the call: it answers `"status": "approval_pending"` with an `approval_id`, and the person's approval of the card registers exactly that manifest (see [A run's approvals](/docs/reference/workflow-manifest#a-runs-approvals-approval-and-specapprovals)).
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|

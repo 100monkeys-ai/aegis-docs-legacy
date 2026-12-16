@@ -649,11 +649,18 @@ spec:
 
 Each step's call is checked against its state in the registered version: the state must exist, be an `Action` state, and name the call's action and arguments. A call that does not match asks.
 
-A platform-wide workflow's `unattended` decides nothing: every gated call of its runs asks.
+A platform-wide workflow's `unattended` decides nothing: every gated call of its runs asks. To run one unattended, register your own copy of it in your workspace and declare `approval` there.
 
 `approval` on an action that does not touch the world, or on any other kind of state, is refused at parse: "approval is declared only on an action that touches the world; host_state_plan does not". A `tool_pattern` that is not a tool's name, `<prefix>.*` or `*` is refused: "spec.approvals: '&lt;pattern&gt;' is not a tool pattern: name one tool, every tool under a prefix as &lt;prefix&gt;.*, or every tool as *". [`aegis.schema.validate`](/docs/reference/management-tools#aegisschemavalidate) gives the same refusals.
 
-**Registering is the consent.** A version that declares `unattended` anywhere is registered only by the workspace's authority: the person, in a personal workspace, or an owner or admin of the team, in a team's. Anyone else is refused with `403` and `"error": "unattended_needs_authority"`, and so is an agent's [`aegis.workflow.create`](/docs/reference/management-tools#aegisworkflowcreate): no agent consents for a person.
+**Registering is the consent.** A version that declares `unattended` anywhere is registered only by the workspace's authority: the person, in a personal workspace, or an owner or admin of the team, in a team's. Anyone else is refused with `403` and `"error": "unattended_needs_authority"`.
+
+An agent does not consent for a person. When an agent's [`aegis.workflow.create`](/docs/reference/management-tools#aegisworkflowcreate) or `aegis.workflow.update` names a manifest that declares `unattended`, nothing is registered yet. The call answers `"status": "approval_pending"` with an `approval_id`, and a card waits for you, as `aegis.workflow.register_unattended`. The card shows the workflow, its version, what runs unattended, each warning, and the manifest's SHA-256.
+
+- **Approve** registers exactly the manifest the card showed, and is your consent and your acknowledgement of each warning. The approval registers only when you hold the workspace's authority.
+- **Decline** registers nothing.
+- A changed manifest raises a card of its own.
+- No standing choice answers the card. **Always allow** and **Always deny** are refused with `409` and `"error": "each_call"`, because the card is consent to one manifest.
 
 When a version runs `aegis.host_state.apply`, `aegis.provider_state.apply` or `aegis.edge.fleet.invoke` unattended, each tool's warning is shown at registration, once, and never per run:
 
