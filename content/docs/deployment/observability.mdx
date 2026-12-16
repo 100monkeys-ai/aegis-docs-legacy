@@ -282,7 +282,7 @@ curl http://localhost:8088/health/live
 # → liveness check
 
 curl http://localhost:8088/health/ready
-# → readiness check (all dependencies connected)
+# → readiness: status "ready" or "degraded", and whether each dependency answers
 ```
 
 In the Podman pod deployment, health checks are configured automatically for every container. Use `make validate` to check all services at once.
