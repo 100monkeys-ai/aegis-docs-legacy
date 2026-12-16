@@ -51,7 +51,7 @@ There are deliberate omissions from the registration shape:
 
 ## A tool's tenant secret
 
-A CLI that needs a token of its own (wrangler's `CLOUDFLARE_API_TOKEN`, flyctl's `FLY_API_TOKEN`, a Terraform Cloud token) gets it through `credential` (AEGIS ADR-167 D11.2):
+A CLI that needs a token of its own (wrangler's `CLOUDFLARE_API_TOKEN`, flyctl's `FLY_API_TOKEN`, a Terraform Cloud token) gets it through `credential`:
 
 ```json
 "credential": {
