@@ -637,7 +637,7 @@ APPROVE or REPORT_FAILURE refused ─► VERDICT_REFUSED
 | `REPORT_FAILURE` | Action `lane_approve` | Gives the verdict `failure`, with the end of the check's output as its note. |
 | `COMPLETE`, `CHECK_FAILED`, `VERDICT_REFUSED` | Action `update_blackboard` | Write `outcome` (`approved`, `check_failed` or `verdict_refused`) and `sentence`, the check's output or Carbon Forge's refusal. |
 
-The verdict is bound to the composition the run checked. A lane that changes after the start is refused, and needs a new run. When your Carbon Forge workspace trusts this node as an execution issuer and links the workspace, the verdict counts for a landing rule that names `workflow:carbon-tree-check`. A lane under that rule then lands only after a check passed on exactly what lands.
+The verdict is bound to the composition the run checked. A lane that changes after the start is refused, and needs a new run. When your Carbon Forge workspace trusts this node as an execution issuer and links the workspace, the verdict counts for a landing rule that names `workflow:carbon-tree-check`. A lane under that rule can land only after a check passed on exactly what lands. Carbon Tree Check never lands the lane itself: the landing is still yours, with `lanes.land` or a workflow that declares a `tree_land` step.
 
 ---
 

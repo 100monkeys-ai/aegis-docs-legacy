@@ -491,7 +491,7 @@ An `Action` state with `action: lane_approve` gives the run's verdict on the lan
 
 - The verdict is bound to the composition the run's start pinned. If the lane changed after the start, Carbon Forge refuses it with its own sentence ("Lane &lt;label&gt; is at composition &lt;hash&gt;, not &lt;hash&gt;: …"), and the state fails with that sentence. Check the lane again with a new run.
 - The state answers the approval's id as `commit_sha` and the lane as `branch`.
-- It changes nothing in the tree: the lane's landing is still its own step.
+- It only approves. Nothing in the tree or on the lane changes, and the lane does not land. Landing is a separate act: Carbon Forge's `lanes.land`, or a `tree_land` step the workflow declares.
 - A run started on a lane carries a SEAL mint attestation, and Carbon Forge counts its verdict for a landing rule naming the workflow (`workflow:<name>`) when your Carbon Forge workspace trusts this node as an execution issuer and links the workspace to it.
 - A run started from a trunk revision has no lane to approve. Its `lane_approve` fails with "lane_approve gives a verdict on the lane the run started on, and this run started on a trunk revision: start it on a lane (trees: [\{workspace, path, lane\}]) to approve one".
 - A verdict other than `success` or `failure` fails with "lane_approve takes verdict, success or failure, and optionally a note".
