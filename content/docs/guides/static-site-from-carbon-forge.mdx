@@ -3,10 +3,9 @@ title: Build and Deploy a Static Site from Carbon Forge
 description: Build a site from one of your Carbon Forge trees and publish it to your own Cloudflare Pages project with the built-in cloudflare-pages-deploy workflow.
 ---
 
-{/* DRAFT (aegis-docs#179): written to ADR-167 D11 (aegis-architecture), which is Proposed and not built.
-    Open before this can merge: Q2 (who resolves the CLI tool's tenant secret), the CLI tool
-    registration's credential field names, the `cli_tool` action's exact arguments, and
-    aegis-orchestrator#639 reworked onto `cli_tool`. Marked TBD below. */}
+{/* DRAFT (aegis-docs#179): written to ADR-167 D11 (aegis-architecture). Merges when D11 ships:
+    the gateway's TenantSecret credential source, the core `cli_tool` action, and
+    aegis-orchestrator#639 reworked onto it. */}
 
 # Build and Deploy a Static Site from Carbon Forge with AEGIS
 
@@ -35,7 +34,7 @@ Write the token into your workspace's vault under a path of your choosing, for e
 AEGIS ships a global CLI tool `wrangler-pages-deploy`: a wrangler image pinned by digest whose entrypoint is `wrangler`, never a shell. It names no credential. Register your own `wrangler-pages-deploy` in your namespace, naming where your token is. A name you register resolves to yours for every run of yours, and no other tenant sees it ([Names](/docs/gateway/management-api#names)).
 
 ```json
-// TBD: the registration call and field names (ADR-167 D11.2, Q2)
+// POST /v1/cli-tools on the SEAL gateway, as your tenant
 {
   "name": "wrangler-pages-deploy",
   "docker_image": "<the built-in's image, by digest>",
@@ -46,7 +45,7 @@ AEGIS ships a global CLI tool `wrangler-pages-deploy`: a wrangler image pinned b
 }
 ```
 
-The registration names a path, never a value. The gateway reads it only for a call made for your tenant, the tenant of the run's verified token, never a tenant named in a request. It sets the value as `CLOUDFLARE_API_TOKEN` in the one container it starts for the call and scrubs it from that container's output.
+The registration names a path, never a value. For each deploy, AEGIS reads that path from your vault under your run's own tenant, never a tenant named in a request, and seals the value to the gateway so that only the gateway can open it. The gateway sets it as `CLOUDFLARE_API_TOKEN` in the one container it starts for the call, scrubs it from that container's output, and keeps nothing after the call. The gateway itself has no access to your vault.
 
 ## Run it
 
@@ -95,13 +94,11 @@ Paths in `site_dir` and `output_dir` stay inside the tree: an absolute path, or 
 
 ## Approving the deploy
 
-A deploy changes something outside AEGIS, so `DEPLOY` waits at the approval gate as the tool it is (link TBD). Approve it once, or choose "always allow" for your own `wrangler-pages-deploy` and later runs deploy without waiting. A run started by a workload identity rather than a person always waits.
-{/* TBD: link targets for the approval gate (ADR-126) and the workload identity rule (ADR-164 W7). */}
+A deploy changes something outside AEGIS, so `DEPLOY` waits at the approval gate as the tool it is ([tool approvals](/docs/reference/rest-api#tool-approvals)). Approve it once, or choose "always allow" for your own `wrangler-pages-deploy` and later runs deploy without waiting. A run started by a workload identity rather than a person always waits.
 
 ## What is recorded
 
-The gateway records each deploy with the run's execution, your tenant, the person the run acts for and the call's SEAL envelope id. A deployment can be traced to the run that made it, and the run to the person who started it.
-{/* TBD: event names once D11.5 ships (CliToolInvocationStarted / Completed). */}
+The gateway records each deploy with the run's execution, your tenant, the person the run acts for and the call's SEAL envelope id. Its `CliToolInvocationStarted` and `CliToolInvocationCompleted` events carry them, so a deployment can be traced to the run that made it, and the run to the person who started it.
 
 ## Previews, production and rollback
 
