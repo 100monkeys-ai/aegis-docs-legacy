@@ -655,7 +655,7 @@ A platform-wide workflow's `unattended` decides nothing: every gated call of its
 
 **Registering is the consent.** A version that declares `unattended` anywhere is registered only by the workspace's authority: the person, in a personal workspace, or an owner or admin of the team, in a team's. Anyone else is refused with `403` and `"error": "unattended_needs_authority"`.
 
-An agent does not consent for a person. When an agent's [`aegis.workflow.create`](/docs/reference/management-tools#aegisworkflowcreate) or `aegis.workflow.update` names a manifest that declares `unattended`, nothing is registered yet. The call answers `"status": "approval_pending"` with an `approval_id`, and a card waits for you, as `aegis.workflow.register_unattended`. The card shows the workflow, its version, what runs unattended, each warning, and the manifest's SHA-256.
+An agent does not consent for a person. When an agent's [`aegis.workflow.create`](/docs/reference/management-tools#aegisworkflowcreate) or `aegis.workflow.update` names a manifest that declares `unattended`, nothing is registered yet. The call answers `"status": "approval_pending"` with an `approval_id`, and a card waits for you, as `aegis.workflow.register_unattended`, in the conversation that asked when the call came from one. The card shows the workflow, its version, what runs unattended, each warning, and the manifest's SHA-256.
 
 - **Approve** registers exactly the manifest the card showed, and is your consent and your acknowledgement of each warning. The approval registers only when you hold the workspace's authority.
 - **Decline** registers nothing.
