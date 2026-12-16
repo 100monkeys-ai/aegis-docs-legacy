@@ -5,7 +5,10 @@ description: Build a site from one of your Carbon Forge trees and publish it to 
 
 {/* DRAFT (aegis-docs#179): written to ADR-167 D11 (aegis-architecture). Merges when D11 ships:
     the gateway's TenantSecret credential source, the core `cli_tool` action, and
-    aegis-orchestrator#639 reworked onto it. */}
+    aegis-orchestrator#639 reworked onto it.
+    OPEN before merge: "AEGIS ships a global CLI tool wrangler-pages-deploy" is not live; nothing
+    registers it. #639 settles how it is registered (leaning: a global registration declared by the
+    deployment, its credential resolved under the run's tenant). Make this guide match what is live. */}
 
 # Build and Deploy a Static Site from Carbon Forge with AEGIS
 
