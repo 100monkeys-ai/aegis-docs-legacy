@@ -167,6 +167,8 @@ The container then runs with `--network <egress_network>` in place of `--network
 **Egress is not yet restricted to the declared hosts.** `egress_hosts` is stored, returned when the tool is read, and recorded in each invocation's `CliToolInvocationStarted` event, but nothing enforces it yet. A tool on the egress network can reach any host the network can. An egress proxy that admits only the declared hosts is planned. Until it lands, open a context's egress only for tools you trust with the whole network.
 </Callout>
 
+Narrow the egress network itself with a firewall rule. The AEGIS platform deployment uses its guarded step network, `aegis-step-network`, which admits TCP 443 and 22 to public addresses only: no private or link-local ranges, so no internal service and no metadata server.
+
 If the tool declares hosts, the call is refused before any container starts in two cases:
 
 | Refusal | When |
