@@ -58,7 +58,7 @@ registered by platform operators:
 `aegis.workflow.promote`, `aegis.workflow.demote`, `aegis.attachment.read`
 
 **Operator-only tools** — only available via operator SEAL sessions:
-`aegis.agent.delete`, `aegis.workflow.delete`, `aegis.workflow.remove`, `aegis.task.remove`,
+`aegis.workflow.remove`, `aegis.task.remove`,
 `aegis.system.info`, `aegis.system.config`
 
 Through Zaru's MCP server, a connection reaches an operator SEAL session only while its API key holds an [operator escalation](/docs/zaru/mcp-tools#operator-escalation).
@@ -224,7 +224,9 @@ Operator always has full access; only additional modes are listed per tool.
 | `aegis.agent.list`               | agent      | true         | —                                               | Ag, Ar, Op        |
 | `aegis.agent.update`             | agent      | true         | `manifest_yaml`                                 | external MCP; Op  |
 | `aegis.agent.export`             | agent      | true         | `name`                                          | Op                |
-| `aegis.agent.delete`             | agent      | true         | `agent_id`                                      | Op                |
+| `aegis.agent.archive`            | agent      | true         | `name`                                          | external MCP; Op  |
+| `aegis.agent.unarchive`          | agent      | true         | `name`                                          | external MCP; Op  |
+| `aegis.agent.versions`           | agent      | true         | `name`                                          | Ar, Op            |
 | `aegis.agent.generate`           | agent      | false        | `input`                                         | Ag, Ar, Op        |
 | `aegis.agent.logs`               | agent      | true         | `agent_id`                                      | Ag, Ar, Op        |
 | `aegis.agent.search`             | agent      | true         | `query`                                         | Ag, Op            |
@@ -234,7 +236,9 @@ Operator always has full access; only additional modes are listed per tool.
 | `aegis.workflow.validate`        | workflow   | true         | `manifest_yaml`                                 | Op                |
 | `aegis.workflow.update`          | workflow   | true         | `manifest_yaml`                                 | Ar, Op            |
 | `aegis.workflow.export`          | workflow   | true         | `name`                                          | Op                |
-| `aegis.workflow.delete`          | workflow   | false        | `name`                                          | Op                |
+| `aegis.workflow.archive`         | workflow   | true         | `name`                                          | external MCP; Op  |
+| `aegis.workflow.unarchive`       | workflow   | true         | `name`                                          | external MCP; Op  |
+| `aegis.workflow.versions`        | workflow   | true         | `name`                                          | Ar, Op            |
 | `aegis.workflow.run`             | workflow   | false        | `name`                                          | Ag, Ar, Op        |
 | `aegis.workflow.generate`        | workflow   | false        | `input`                                         | Ar, Op            |
 | `aegis.workflow.logs`            | workflow   | true         | `execution_id`                                  | Ar, Op            |
@@ -759,30 +763,71 @@ Exports an Agent manifest by name.
 }
 ```
 
-### `aegis.agent.delete`
+### `aegis.agent.archive`
 
-<Callout type="warn">
-  Deletion is permanent and cannot be undone. Running executions are not
-  affected, but the agent definition will no longer be available for new task
-  dispatch.
-</Callout>
+Archives one version of an agent: it leaves the tenant's lists and no longer
+starts. Nothing is deleted; `aegis.agent.unarchive` brings it back. A
+built-in's status is set by its deploy, and archiving one is refused.
 
-Removes a deployed agent from the registry by UUID.
-
-**Access:** Operator
+**Access:** User, through an API key or a workflow run; refused in a Zaru chat turn
 
 **`skip_judge`:** `true`
 
-| Property   | Type     | Required | Default | Description                  |
-| ---------- | -------- | -------- | ------- | ---------------------------- |
-| `agent_id` | `string` | Yes      | —       | UUID of the agent to remove. |
+| Property  | Type     | Required | Default | Description                                                   |
+| --------- | -------- | -------- | ------- | ------------------------------------------------------------- |
+| `name`    | `string` | Yes      | —       | The agent's name or UUID.                                    |
+| `version` | `string` | No       | —       | The version to change. Required when the name has several.    |
 
 **Output:**
 
 ```json
 {
-  "agent_id": "a1b2c3d4-...",
-  "deleted": true
+  "tool": "aegis.agent.archive",
+  "changed": true,
+  "id": "a1b2c3d4-...",
+  "name": "my-agent",
+  "version": "1.0.0",
+  "status": "archived"
+}
+```
+
+A name with several versions and no `version` answers `"changed": false` and
+`"error": "'my-agent' has 2 versions; name the version"`.
+
+### `aegis.agent.unarchive`
+
+Unarchives one archived version of an agent, so it is listed and starts
+again. It takes the same properties as `aegis.agent.archive` and answers
+`"status": "active"`.
+
+**Access:** User, through an API key or a workflow run; refused in a Zaru chat turn
+
+**`skip_judge`:** `true`
+
+### `aegis.agent.versions`
+
+Lists every version of an agent by name, newest first, archived ones
+included.
+
+**Access:** User
+
+**`skip_judge`:** `true`
+
+| Property | Type     | Required | Default | Description        |
+| -------- | -------- | -------- | ------- | ------------------ |
+| `name`   | `string` | Yes      | —       | The agent's name. |
+
+**Output:**
+
+```json
+{
+  "tool": "aegis.agent.versions",
+  "name": "my-agent",
+  "count": 2,
+  "versions": [
+    { "id": "a1b2c3d4-...", "version": "1.1.0", "status": "active", "scope": "tenant", "created_at": "2026-01-02T00:00:00Z" },
+    { "id": "e5f6a7b8-...", "version": "1.0.0", "status": "archived", "scope": "tenant", "created_at": "2026-01-01T00:00:00Z" }
+  ]
 }
 ```
 
@@ -1067,30 +1112,71 @@ Exports a Workflow manifest by name.
 }
 ```
 
-### `aegis.workflow.delete`
+### `aegis.workflow.archive`
 
-<Callout type="warn">
-  Deleting a workflow removes the definition from the registry. In-progress
-  executions are not terminated, but new executions of this workflow will no
-  longer be possible.
-</Callout>
+Archives one version of a workflow: it leaves the tenant's lists and no longer
+runs. Nothing is deleted; `aegis.workflow.unarchive` brings it back. A
+built-in's status is set by its deploy, and archiving one is refused.
 
-Removes a registered workflow from the registry by name.
+**Access:** User, through an API key or a workflow run; refused in a Zaru chat turn
 
-**Access:** Operator
+**`skip_judge`:** `true`
 
-**`skip_judge`:** `false`
-
-| Property | Type     | Required | Default | Description                     |
-| -------- | -------- | -------- | ------- | ------------------------------- |
-| `name`   | `string` | Yes      | —       | Name of the workflow to delete. |
+| Property  | Type     | Required | Default | Description                                                   |
+| --------- | -------- | -------- | ------- | ------------------------------------------------------------- |
+| `name`    | `string` | Yes      | —       | The workflow's name or UUID.                                    |
+| `version` | `string` | No       | —       | The version to change. Required when the name has several.    |
 
 **Output:**
 
 ```json
 {
-  "workflow_id": "w1b2c3d4-...",
-  "deleted": true
+  "tool": "aegis.workflow.archive",
+  "changed": true,
+  "id": "a1b2c3d4-...",
+  "name": "my-workflow",
+  "version": "1.0.0",
+  "status": "archived"
+}
+```
+
+A name with several versions and no `version` answers `"changed": false` and
+`"error": "'my-workflow' has 2 versions; name the version"`.
+
+### `aegis.workflow.unarchive`
+
+Unarchives one archived version of a workflow, so it is listed and runs
+again. It takes the same properties as `aegis.workflow.archive` and answers
+`"status": "active"`.
+
+**Access:** User, through an API key or a workflow run; refused in a Zaru chat turn
+
+**`skip_judge`:** `true`
+
+### `aegis.workflow.versions`
+
+Lists every version of a workflow by name, newest first, archived ones
+included.
+
+**Access:** User
+
+**`skip_judge`:** `true`
+
+| Property | Type     | Required | Default | Description        |
+| -------- | -------- | -------- | ------- | ------------------ |
+| `name`   | `string` | Yes      | —       | The workflow's name. |
+
+**Output:**
+
+```json
+{
+  "tool": "aegis.workflow.versions",
+  "name": "my-workflow",
+  "count": 2,
+  "versions": [
+    { "id": "a1b2c3d4-...", "version": "1.1.0", "status": "active", "scope": "tenant", "created_at": "2026-01-02T00:00:00Z" },
+    { "id": "e5f6a7b8-...", "version": "1.0.0", "status": "archived", "scope": "tenant", "created_at": "2026-01-01T00:00:00Z" }
+  ]
 }
 ```
 
