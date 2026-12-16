@@ -166,7 +166,7 @@ The Dispatch Protocol handles tool calls that require running a subprocess **ins
 
 The orchestrator cannot call the container runtime's exec API directly because:
 
-- It would be runtime-specific (breaks Firecracker support and ties the orchestrator to a single container engine).
+- It would be runtime-specific, tying the orchestrator to a single container engine and ruling out the planned Firecracker runtime.
 - It bypasses the bootstrap script's process supervision and output capture.
 
 Instead, the orchestrator sends a `dispatch` message over the existing HTTP channel to `bootstrap.py`, which runs the subprocess and sends back a `dispatch_result`.
@@ -295,8 +295,6 @@ An agent that may try more than once (`spec.execution.max_retries`, or its alias
 > Agent '&lt;name&gt;' is refused (execution-bound/two-tries): resources.timeout &lt;bound&gt; s is under the &lt;need&gt; s that two whole tries need (iteration_timeout &lt;i&gt; s and its judges' &lt;j&gt; s each, the wait between them and the start). Set resources.timeout to &lt;need&gt;s or more, or max_retries to 1.
 
 For example, an agent with `max_retries: 3`, no `iteration_timeout` and one semantic judge of `timeout_seconds: 180` needs 2 × (600 + 180) + 15 + 30 = 1605 s: at `resources.timeout: 900s` it is refused, naming 900 s and 1605 s, and at `1605s`, or at `max_retries: 1`, it is accepted. Some of the platform's built-in agents keep bounds of their own; an agent of yours with the same name does not.
-
-Agents stored before this check whose bound was under their figure had `resources.timeout` raised to it once, when the check was deployed; nothing else in their manifests changed, and `aegis.agent.export` shows the new bound. An agent that declares no `spec.security` and needs more than 1800 s was left as it was.
 
 ### When a Later Try Does Not Fit
 

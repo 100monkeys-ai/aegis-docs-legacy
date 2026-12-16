@@ -105,7 +105,7 @@ spec:
   # ─── Runtime ────────────────────────────────────────────────────────────────
   runtime:
     bootstrap_script: "assets/bootstrap.py"
-    default_isolation: docker # docker | firecracker | inherit | process
+    default_isolation: docker # docker | inherit (firecracker: planned)
     container_socket_path: "/var/run/docker.sock" # or Podman: /run/user/1000/podman/podman.sock
     container_network_mode: "aegis-exec-network" # Isolated network for agent containers
     orchestrator_url: "env:AEGIS_ORCHESTRATOR_URL"
@@ -159,9 +159,6 @@ spec:
 
   # ─── SEAL ───────────────────────────────────────────────────────────────────
   seal:
-    private_key_path: "/etc/aegis/seal/private.pem"
-    public_key_path: "/etc/aegis/seal/public.pem"
-    issuer: "aegis-orchestrator"
     audiences: ["aegis-agents"]
     token_ttl_seconds: 3600
 
@@ -269,8 +266,7 @@ spec:
   # ─── gRPC Auth ──────────────────────────────────────────────────────────────
   grpc_auth:
     enabled: true
-    exempt_methods:
-      - "/aegis.v1.InnerLoop/Generate"
+    exempt_methods: [] # full paths, e.g. "/aegis.runtime.v1.AegisRuntime/<Method>"
 
   # ─── Secrets (OpenBao) ──────────────────────────────────────────────────────
   secrets:
@@ -307,7 +303,19 @@ spec:
   # ─── External SEAL Tooling Gateway ───────────────────────────────
   seal_gateway:
     # gRPC endpoint URL for aegis-seal-gateway
-    url: "http://aegis-seal-gateway:50055"
+    url: "https://aegis-seal-gateway:50055"
+    # Remote MCP servers the gateway serves (its spec.mcp_servers[].name)
+    remote_servers:
+      - github
+      - name: my-forge
+        grounding_tool: cortex.ground
+        display_name: Carbon Forge # what refusals call it; default: the name
+
+  # ─── Workflow Code Trees ────────────────────────────────────────────────────
+  trees:
+    # The remote_servers entry runs' trees live on. Unset: the one entry
+    # grounded with cortex.ground, if exactly one is.
+    server: my-forge
 
   # ─── Execution Limits ───────────────────────────────────────────────────────
   max_execution_list_limit: 1000
@@ -576,7 +584,7 @@ Optional. Controls how agent containers are launched.
 | Key                      | Type   | Default                 | Description                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------ | ------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `bootstrap_script`       | string | `assets/bootstrap.py`   | Path to bootstrap script relative to orchestrator binary                                                                                                                                                                                                                                                                                                                                                     |
-| `default_isolation`      | enum   | `inherit`               | `docker` \| `firecracker` \| `inherit` \| `process`. The `docker` value works with both Docker and Podman runtimes — the orchestrator auto-detects the engine from the configured socket.                                                                                                                                                                                                                    |
+| `default_isolation`      | enum   | `inherit`               | `docker` \| `inherit`. With `docker` the daemon checks the container engine at startup and refuses to start if it cannot reach it; with `inherit` it skips that check. Agents run in containers either way; `firecracker` is planned and not yet available. The `docker` value works with both Docker and Podman runtimes — the orchestrator auto-detects the engine from the configured socket.                                                                                                                                                                                                                    |
 | `container_socket_path`  | string | _(platform default)_    | Container runtime socket path. The orchestrator auto-detects whether the socket belongs to Docker or Podman. Common values: `/var/run/docker.sock` (Docker), `/run/user/<UID>/podman/podman.sock` (Podman rootless), `/run/podman/podman.sock` (Podman rootful). If omitted, the orchestrator checks `CONTAINER_HOST`, then `DOCKER_HOST`, then falls back to the platform default (`/var/run/docker.sock`). |
 | `container_network_mode` | string | null                    | Container network name for agent containers. Supports `env:`. Works with both Docker and Podman networks.                                                                                                                                                                                                                                                                                                    |
 | `orchestrator_url`       | string | `http://localhost:8088` | Callback URL reachable from inside agent containers. Supports `env:`.                                                                                                                                                                                                                                                                                                                                        |
@@ -704,15 +712,14 @@ Each `CapabilityConfig` entry:
 
 ### `spec.seal`
 
-Optional. Enables cryptographic agent authorization via SEAL. Required in production.
+Optional. The audiences and lifetime of the SEAL `SecurityToken` JWTs the node issues at attestation. Any other key is refused.
 
-| Key                 | Type     | Default              | Description                                                   |
-| ------------------- | -------- | -------------------- | ------------------------------------------------------------- |
-| `private_key_path`  | string   | —                    | Path to RSA private key PEM for signing `SecurityToken` JWTs  |
-| `public_key_path`   | string   | —                    | Path to RSA public key PEM for verifying `SecurityToken` JWTs |
-| `issuer`            | string   | `aegis-orchestrator` | JWT `iss` claim                                               |
-| `audiences`         | string[] | `[aegis-agents]`     | JWT `aud` claims                                              |
-| `token_ttl_seconds` | u64      | `3600`               | `SecurityToken` lifetime in seconds                           |
+| Key                 | Type     | Default          | Description                                                                                    |
+| ------------------- | -------- | ---------------- | ---------------------------------------------------------------------------------------------- |
+| `audiences`         | string[] | `[aegis-agents]` | JWT `aud` claims. At least one, none empty.                                                    |
+| `token_ttl_seconds` | u64      | `3600`           | `SecurityToken` lifetime in seconds, and that of the SEAL session it opens. Greater than zero. |
+
+The node signs `SecurityToken` JWTs with the RSA private key in the `AEGIS_SEAL_PRIVATE_KEY` environment variable (PEM, PKCS#1 or PKCS#8); without it the node does not start. The JWT `iss` claim is `spec.workload_identity.api_origin`, the node's public API origin (`env:` references resolve), or `aegis-orchestrator` when that is unset. The node publishes the public key at `GET /v1/seal/jwks`, and every token names it by `kid`.
 
 ---
 
@@ -731,6 +738,7 @@ The platform ships with the following built-in contexts that are registered auto
 | `zaru-business`              | Chat/MCP  | Zaru Business tier chat surface                                                                  |
 | `zaru-enterprise`            | Chat/MCP  | Zaru Enterprise tier chat surface                                                                |
 | `aegis-system-operator`      | Operator  | Platform operators — all safe tools plus destructive and orchestrator commands                   |
+| `aegis-tenant-user`          | Chat/MCP  | Enterprise tenant users (`tenant-{slug}` realms) — the operator's tools less the orchestrator, attachment and delete tools |
 
 Entries in `spec.security_contexts` define **operator-provided** contexts that supplement the built-in list. Built-in context names cannot be redefined here.
 
@@ -759,7 +767,7 @@ Each `capabilities` entry (`CapabilityDefinition`):
 
 ### `spec.builtin_dispatchers`
 
-Optional array. Configures the built-in in-process tool handlers. These are **not** external MCP server processes — they are implemented directly inside the orchestrator binary and dispatched via the [Dispatch Protocol](/docs/architecture/dispatch-protocol).
+Optional array. Configures the built-in in-process tool handlers. These are **not** external MCP server processes — they are implemented directly inside the orchestrator binary and dispatched via the [Dispatch Protocol](/docs/agents/dispatch-protocol).
 
 Each entry:
 
@@ -846,10 +854,10 @@ Each threshold must be between 0.0 and 1.0, and an unknown key inside the block 
 
 Optional. Controls IAM/OIDC JWT enforcement on the gRPC endpoint. Requires `spec.iam`.
 
-| Key              | Type     | Default                          | Description                             |
-| ---------------- | -------- | -------------------------------- | --------------------------------------- |
-| `enabled`        | bool     | `true`                           | Enforce JWT validation on gRPC methods  |
-| `exempt_methods` | string[] | `[/aegis.v1.InnerLoop/Generate]` | gRPC method full paths exempt from auth |
+| Key              | Type     | Default | Description |
+| ---------------- | -------- | ------- | ----------- |
+| `enabled`        | bool     | `true`  | Enforce JWT validation on gRPC methods |
+| `exempt_methods` | string[] | `[]`    | Methods served without a token, each the full path gRPC serves it at: `/aegis.runtime.v1.AegisRuntime/<Method>` or `/aegis.cluster.v1.NodeClusterService/<Method>`. An entry in any other form matches nothing. |
 
 ---
 
@@ -879,6 +887,8 @@ Optional. PostgreSQL connection for persistent state (executions, patterns, work
 | `url`                     | string | —       | PostgreSQL connection URL. Supports `env:` and `secret:`. |
 | `max_connections`         | u32    | `5`     | Maximum connections in the pool                           |
 | `connect_timeout_seconds` | u64    | `5`     | Connection timeout                                        |
+
+The pool is not configurable beyond these keys. It uses a connection idle for less than 30 seconds without checking it, pings one idle for longer before use, closes connections unused for 5 minutes, and keeps none longer than 30 minutes.
 
 **Example:**
 
@@ -964,11 +974,51 @@ Pricing is dynamic — the orchestrator fetches available tiers and prices direc
 
 Optional. Configures forwarding of external tool invocations to the standalone SEAL tooling gateway.
 
-| Key   | Type   | Default | Description                                                                             |
-| ----- | ------ | ------- | --------------------------------------------------------------------------------------- |
-| `url` | string | null    | gRPC endpoint URL of `aegis-seal-gateway` (example: `http://aegis-seal-gateway:50055`). |
+| Key              | Type   | Default | Description                                                                                                                                               |
+| ---------------- | ------ | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url`            | string | null    | gRPC endpoint URL of `aegis-seal-gateway` (example: `https://aegis-seal-gateway:50055`). A call carrying a person's credential is only sent to `https`. |
+| `ca_cert_path`   | path   | null    | PEM file of the CA the gateway's TLS certificate is verified against. Absent: the system's root certificates.                                            |
+| `remote_servers` | list   | `[]`    | The remote MCP servers the gateway serves, each by the name the gateway registers it under (its `spec.mcp_servers[].name`). See below.                   |
 
 If omitted, orchestrator does not forward unknown/external tools to the gateway and continues with built-in routing only.
+
+Each `remote_servers` entry is either a bare name or an object:
+
+| Key              | Type     | Default | Description                                                                                                                                                                          |
+| ---------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`           | string   | —       | The gateway's name for the server: lowercase letters, digits and hyphens. A tool `<name>.<tool>` is called with the acting person's own credential for that server.                 |
+| `grounding_tool` | string   | null    | The server's tool a person's token is grounded with when it is stored, rotated or introspected (`cortex.ground` for Carbon Forge, `get_me` for GitHub). Absent: no grounding.     |
+| `former_names`   | string[] | `[]`    | Names the server was known by before `name`. A tool, contexts key, pattern or binding naming a former name is read as naming this server; nothing lists a former name.            |
+| `display_name`   | string   | null    | The name people read the server by in refusals, such as "You have not connected Carbon Forge". Absent: the `name` itself.                                                         |
+
+```yaml
+seal_gateway:
+  url: "https://aegis-seal-gateway:50055"
+  remote_servers:
+    - github
+    - name: my-forge
+      grounding_tool: cortex.ground
+      display_name: Carbon Forge
+```
+
+---
+
+### `spec.trees`
+
+Optional. Where workflow runs' code trees live. A run that names `trees` at its start materializes a Carbon Forge tree, and its tree actions (`tree_diff`, `tree_write`, `tree_land`) call that Carbon Forge through the SEAL gateway.
+
+| Key      | Type   | Default | Description                                                                                                       |
+| -------- | ------ | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `server` | string | null    | The `seal_gateway.remote_servers` entry (by its name or a former name) that runs' trees live on.                 |
+
+When `server` is set, it must name an entry of `seal_gateway.remote_servers`, or the orchestrator refuses to start and names the setting.
+
+When `server` is not set, the orchestrator uses the one `remote_servers` entry whose `grounding_tool` is `cortex.ground`, the Carbon Forge grounding tool. If no entry or more than one entry is grounded with `cortex.ground`, the node still starts. A run that names a tree is then refused with a message asking you to set `spec.trees.server`; with several candidates, the message lists them. Set `server` explicitly on any node whose runs use trees, so the choice never depends on detection.
+
+```yaml
+trees:
+  server: my-forge
+```
 
 ---
 

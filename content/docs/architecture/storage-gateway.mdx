@@ -143,7 +143,7 @@ current_volume_size + write_size > parsed(size_limit)?
   → NO:  proceed with write
 ```
 
-Quota accounting is maintained in-memory per execution and persisted to PostgreSQL. It is not affected by file deletions in Phase 1 (quota only tracks bytes written, not net storage used).
+Quota accounting is maintained in-memory per execution and persisted to PostgreSQL. It is not affected by file deletions (quota only tracks bytes written, not net storage used).
 
 ---
 
@@ -162,7 +162,7 @@ FUSE transport (rootless Podman):
 NFS transport (rootful Docker):
   NFSv3 Frontend → AegisFSAL → StorageProvider
 
-virtio-fs transport (Firecracker):
+virtio-fs transport (Firecracker, planned):
   virtio-fs Frontend → AegisFSAL → StorageProvider
 ```
 
@@ -252,9 +252,9 @@ In rootless Podman deployments, the kernel NFS client is not available because m
 
 No privileged mount operations or special capabilities are required. The entire path -- from container I/O to storage backend -- runs unprivileged.
 
-### Firecracker (virtio-fs)
+### Firecracker (virtio-fs, planned)
 
-The same FUSE daemon supports **virtio-fs** transport for Firecracker microVMs. In this configuration, the daemon acts as the vhost-user-fs backend, and the guest kernel communicates via the virtio-fs device. The `AegisFSAL` security boundary is preserved identically -- the VM guest cannot bypass authorization any more than a container can.
+Firecracker is the planned hardened isolation runtime and is not yet available. In its design, the same FUSE daemon serves **virtio-fs** to Firecracker microVMs: the daemon acts as the vhost-user-fs backend, and the guest kernel communicates via the virtio-fs device. The `AegisFSAL` security boundary is the same -- the VM guest cannot bypass authorization any more than a container can.
 
 ### Transport Selection
 
@@ -264,11 +264,46 @@ The orchestrator selects the filesystem transport based on configuration:
 |---|---|---|
 | `fuse_daemon_address` set | FUSE + bind mount | Rootless Podman |
 | `fuse_daemon_address` unset (default) | NFS volume driver | Rootful Docker |
-| Firecracker runtime | virtio-fs (via FUSE daemon) | Firecracker microVM |
+| Firecracker runtime (planned, not yet available) | virtio-fs (via FUSE daemon) | Firecracker microVM |
 
 Transport selection is per-node. All transports produce the same observable behavior from the agent's perspective -- a POSIX filesystem at `/workspace` (or the manifest-declared `mount_path`) backed by the same `AegisFSAL` authorization and the same `StorageProvider` backends.
 
 ---
+
+## Writes: When They Are Stored, What Other Mounts See
+
+This section describes the FUSE transport, which serves volumes to containers under rootless Podman.
+
+### When a write is stored
+
+The FUSE daemon gathers each open file's writes in its own memory, never on the host's disk, and passes them to `AegisFSAL`, which stores them in SeaweedFS. A file's gathered bytes are passed on when:
+
+- the file is closed (`close`);
+- the program calls `fsync` or `fdatasync` on it;
+- 2 MiB have gathered for the file since they were last passed on;
+- the file is read, truncated or has its attributes set, so the operation sees every byte written before it;
+- any file on the mount is renamed (every open file's bytes are passed on first);
+- the volume is unmounted at the end of the execution.
+
+A write is stored once the call that passed it on has returned successfully. If storing fails, that call returns the error (for example `EIO` from `close` or `fsync`), so a program that checks the result of `close` or `fsync` knows whether its data was stored. Deleting a file discards its gathered bytes.
+
+### What another mount sees, and when
+
+A program reading the file it writes, on the same mount, sees its own writes at once.
+
+Another mount of the same volume (a `ReadOnly` mount by another execution, or a later execution) reads through its own FUSE daemon and orchestrator from SeaweedFS:
+
+- It sees a write once the writer's daemon has passed it on, as listed above. Bytes still gathered in the writer's daemon (a file open and being written, not yet closed, synced or past 2 MiB) are not visible to it.
+- Each mount's kernel holds a file's attributes (such as its size) and directory entries for up to 1 second, so another mount can see the old size or listing for up to a second after a change is stored.
+- File contents are read again from the orchestrator each time the file is opened; a file kept open can serve pages its kernel already read.
+
+Each orchestrator keeps a cache, in memory only, of the file and directory entries it has looked up in SeaweedFS (sizes, attributes, listings) and answers repeated lookups from it. The cache is kept current by SeaweedFS's own metadata events: a change stored through any orchestrator in the cluster removes the entries it affects from every orchestrator's cache as soon as its event arrives, typically within milliseconds. The cache answers only while that event stream is connected. If it drops, the cache is emptied and every lookup goes to SeaweedFS until the stream is back. A write always checks the file's stored entry, never the cache.
+
+### What a crash loses
+
+- **The FUSE daemon or the host stops mid-step:** the bytes gathered for files not yet passed on are lost: for each file being written, at most what was written since it was last closed, synced or passed 2 MiB of writes. Every file closed or synced before the crash is stored whole.
+- **The orchestrator stops:** a write being passed on at that moment fails, and the program sees the error from the `close`, `fsync` or `write` that passed it on. Nothing already stored is lost.
+- How many copies of stored data SeaweedFS keeps is its replication setting (see [Replication](#replication)).
 
 ## Volume Lifecycle
 
@@ -328,11 +363,11 @@ Persistent volumes, by contrast, survive indefinitely and are managed through th
 
 ---
 
-## Phase 1 Constraints
+## Constraints
 
 ### `nolock` Mount Option
 
-All NFS mounts in Phase 1 use `nolock`. This disables the NLM (Network Lock Manager) protocol, meaning POSIX advisory file locks (`flock`, `fcntl`) are not coordinated across agents.
+All NFS mounts use `nolock`. This disables the NLM (Network Lock Manager) protocol, meaning POSIX advisory file locks (`flock`, `fcntl`) are not coordinated across agents.
 
 This is safe for the common case of single-agent-per-volume. For multi-agent coordination (swarms), use the [ResourceLock](/docs/workflows/swarms#resource-locking) mechanism provided by the swarm coordination context instead of POSIX locks.
 

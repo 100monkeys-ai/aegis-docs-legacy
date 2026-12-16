@@ -7,11 +7,11 @@ description: KVM requirements, AgentRuntime trait abstraction, isolation model, 
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-<Callout type="warn">
-Firecracker support is planned for a future release and is not yet available. The Docker and Podman runtimes are the current deployment targets. This page documents the planned Firecracker integration.
+<Callout type="warn" title="Planned: not yet available">
+Firecracker is the planned hardened isolation runtime for AEGIS, and it is not yet available. The runtime accepts `isolation: docker` and `isolation: inherit`; `firecracker` is refused when a run starts, and the run fails. Docker and Podman are the supported setup: see [Docker Deployment](/docs/deployment/docker) and [Podman Deployment](/docs/deployment/podman). The rest of this page is the planned design.
 </Callout>
 
-Firecracker is a microVM technology developed by AWS that provides kernel-level isolation for workloads. In AEGIS, Firecracker replaces Docker containers as the agent execution runtime, giving each agent its own micro-virtual machine rather than a shared-kernel container.
+Firecracker is a microVM technology developed by AWS that provides kernel-level isolation for workloads. In the planned design, Firecracker replaces Docker containers as the agent execution runtime, giving each agent its own micro-virtual machine rather than a shared-kernel container.
 
 ---
 

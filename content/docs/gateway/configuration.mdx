@@ -74,6 +74,10 @@ spec:
     # gRPC listener. ToolWorkflowService and GatewayInvocationService.
     grpc_bind_addr: "0.0.0.0:50055"
 
+    # The largest body the SEAL routes read, in bytes (default 8 MiB).
+    # A larger one is refused 413 before it is read whole.
+    seal_body_limit_bytes: 8388608
+
   # --------------------------------------------------------------------
   # database — single connection string. SQLite or Postgres.
   # --------------------------------------------------------------------
@@ -123,6 +127,15 @@ spec:
     # Expected `aud` claim on SEAL security tokens.
     seal_jwt_audience: "aegis-agents"
 
+    # The orchestrator's published SEAL signing keys (GET /v1/seal/jwks on
+    # the orchestrator), and the issuer a token verified against them must
+    # name: the orchestrator's public API origin,
+    # spec.workload_identity.api_origin. Set both, or neither. A token whose
+    # header carries a `kid` is verified against the published key of that
+    # `kid` and never against seal_jwt_public_key_pem.
+    seal_jwt_jwks_uri: "http://aegis-core:8088/v1/seal/jwks"
+    seal_jwt_jwks_issuer: "https://api.example.com"
+
   # --------------------------------------------------------------------
   # credentials — backends for the credential resolver.
   # --------------------------------------------------------------------
@@ -167,6 +180,16 @@ spec:
     nfs_port: 2049
     nfs_mount_port: 20048
 
+    # How a CLI tool that declares egress_hosts reaches the network, under
+    # a security context whose cli_egress is open: it runs on the internal
+    # network (created --internal --disable-dns) behind a proxy started for
+    # the call from egress_proxy_image, which is on both networks and
+    # admits only the tool's declared hosts. Any of the three unset: such a
+    # tool is refused EGRESS_NOT_CONFIGURED.
+    egress_network: null
+    egress_internal_network: null
+    egress_proxy_image: null
+
     # Optional aegis-orchestrator base URL for native tools that proxy
     # volume / file operations through the orchestrator. Leave null
     # when running standalone.
@@ -177,6 +200,14 @@ spec:
   # --------------------------------------------------------------------
   ui:
     enabled: true
+
+  # --------------------------------------------------------------------
+  # security_contexts — global security contexts declared as data. The
+  # configuration owns them: upserted at startup, removed once no longer
+  # declared, and the API cannot change one. A built-in name (internal,
+  # aegis-system-default, ...) refuses startup.
+  # --------------------------------------------------------------------
+  security_contexts: []
 ```
 
 ---
@@ -191,6 +222,7 @@ match those parsed by `src/infrastructure/config.rs`.
 | `SEAL_GATEWAY_CONFIG_PATH` | unset | Always preferred | Path to the YAML manifest. Highest-precedence file discovery rule. |
 | `SEAL_GATEWAY_BIND` | `0.0.0.0:8089` | Always optional | `spec.network.bind_addr` |
 | `SEAL_GATEWAY_GRPC_BIND` | `0.0.0.0:50055` | Always optional | `spec.network.grpc_bind_addr` |
+| `SEAL_GATEWAY_SEAL_BODY_LIMIT_BYTES` | `8388608` (8 MiB) | Always optional | `spec.network.seal_body_limit_bytes`. The largest body `/v1/invoke` and `/v1/seal/invoke` read; a larger one is refused `413` before it is read whole. |
 | `SEAL_GATEWAY_DB` | `sqlite://gateway.db` | Production | `spec.database.url`. Set to a `postgres://` DSN for production. |
 | `SEAL_GATEWAY_OPERATOR_JWKS_URI` | empty | `auth.disabled: false` | `spec.auth.operator_jwks_uri` |
 | `SEAL_GATEWAY_JWKS_CACHE_TTL_SECS` | `300` | Always optional | `spec.auth.jwks_cache_ttl_secs` |
@@ -199,7 +231,9 @@ match those parsed by `src/infrastructure/config.rs`.
 | `SEAL_GATEWAY_SEAL_JWT_PUBLIC_KEY_PEM` | empty | `auth.disabled: false` | `spec.auth.seal_jwt_public_key_pem`. The Ed25519 public key that signs SEAL envelopes. |
 | `SEAL_GATEWAY_SEAL_JWT_ISSUER` | `aegis-orchestrator` | Always optional | `spec.auth.seal_jwt_issuer` |
 | `SEAL_GATEWAY_SEAL_JWT_AUDIENCE` | `aegis-agents` | Always optional | `spec.auth.seal_jwt_audience` |
-| `SEAL_GATEWAY_AUTH_DISABLED` | `false` | Never (dev only) | `spec.auth.disabled`. Set to `true` to bypass all SEAL/JWT verification. |
+| `SEAL_GATEWAY_SEAL_JWT_JWKS_URI` | — | Optional; with `SEAL_GATEWAY_SEAL_JWT_JWKS_ISSUER` | `spec.auth.seal_jwt_jwks_uri` |
+| `SEAL_GATEWAY_SEAL_JWT_JWKS_ISSUER` | — | Optional; with `SEAL_GATEWAY_SEAL_JWT_JWKS_URI` | `spec.auth.seal_jwt_jwks_issuer` |
+| `SEAL_GATEWAY_AUTH_DISABLED` | `false` | Never (dev only) | `spec.auth.disabled`. Set to `true` to let operator routes answer without a token. Only a gateway built with the cargo feature `dev-auth-disabled` starts this way; any other build refuses to start. |
 | `SEAL_GATEWAY_OPENBAO_ADDR` | unset | `SystemJit` / `StaticRef` paths | `spec.credentials.openbao_addr` |
 | `SEAL_GATEWAY_OPENBAO_TOKEN` | unset | OpenBao addr is set | `spec.credentials.openbao_token` |
 | `SEAL_GATEWAY_OPENBAO_KV_MOUNT` | `secret` | Always optional | `spec.credentials.openbao_kv_mount` |
@@ -211,6 +245,9 @@ match those parsed by `src/infrastructure/config.rs`.
 | `SEAL_GATEWAY_NFS_HOST` | `127.0.0.1` | Tools mount NFS | `spec.cli.nfs_server_host` |
 | `SEAL_GATEWAY_NFS_PORT` | `2049` | Tools mount NFS | `spec.cli.nfs_port` |
 | `SEAL_GATEWAY_NFS_MOUNT_PORT` | `20048` | Tools mount NFS | `spec.cli.nfs_mount_port` |
+| `SEAL_GATEWAY_CLI_EGRESS_NETWORK` | unset | CLI tools that reach the network | `spec.cli.egress_network` |
+| `SEAL_GATEWAY_CLI_EGRESS_INTERNAL_NETWORK` | unset | CLI tools that reach the network | `spec.cli.egress_internal_network` |
+| `SEAL_GATEWAY_CLI_EGRESS_PROXY_IMAGE` | unset | CLI tools that reach the network | `spec.cli.egress_proxy_image` |
 | `RUST_LOG` | `info` | Always optional | `tracing-subscriber` filter directive. See [Observability](/docs/gateway/observability). |
 
 The YAML manifest also accepts the literal string `env:SEAL_GATEWAY_OPERATOR_JWKS_URI`
@@ -268,7 +305,9 @@ SEAL_GATEWAY_GRPC_BIND=127.0.0.1:50055
 ### Development — auth disabled, SQLite
 
 The shortest path to a running gateway. Drop this in
-`./seal-gateway-config.yaml` and run the binary:
+`./seal-gateway-config.yaml` and run a development build, compiled with the
+cargo feature `dev-auth-disabled` (a published image refuses this
+configuration):
 
 ```yaml
 apiVersion: seal.100monkeys.ai/v1
@@ -302,11 +341,11 @@ spec:
 ```
 
 ```bash
-RUST_LOG=info,aegis_seal_gateway=debug ./aegis-seal-gateway
+RUST_LOG=info,aegis_seal_gateway=debug cargo run --features dev-auth-disabled
 ```
 
 <Callout type="warn">
-<code>auth.disabled: true</code> bypasses every cryptographic check. Use it
+<code>auth.disabled: true</code> lets anyone call every operator route. Use it
 on a workstation behind localhost only. Never expose an auth-disabled
 gateway on a routable interface.
 </Callout>

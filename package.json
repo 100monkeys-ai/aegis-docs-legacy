@@ -10,31 +10,30 @@
     "dev": "next dev",
     "start": "next start",
     "test:browser": "playwright test",
-    "types:check": "fumadocs-mdx && next typegen && tsc --noEmit",
-    "postinstall": "fumadocs-mdx"
+    "types:check": "next typegen && tsc --noEmit"
   },
   "engines": {
     "node": "^24.11.0"
   },
   "dependencies": {
-    "fumadocs-core": "16.17.7",
-    "fumadocs-mdx": "15.4.9",
-    "fumadocs-ui": "16.17.7",
-    "lucide-react": "^1.7.0",
-    "next": "16.4.6",
+    "fumadocs-core": "16.20.2",
+    "fumadocs-mdx": "16.1.2",
+    "fumadocs-ui": "16.20.2",
+    "lucide-react": "^1.89.0",
+    "next": "16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tailwind-merge": "^3.7.0",
-    "takumi-js": "^2.17.1"
+    "tailwind-merge": "^3.7.3",
+    "takumi-js": "^2.22.1"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.1",
-    "@tailwindcss/postcss": "^4.3.3",
+    "@playwright/test": "1.65.2",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/mdx": "^2.0.14",
-    "@types/node": "^24.19.2",
-    "@types/react": "^19.3.0",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "postcss": "^8.5.31",
+    "postcss": "^8.5.34",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2"
   }

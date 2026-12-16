@@ -5,7 +5,7 @@ description: Register a provider and a ProviderState, and converge the state wit
 
 # Managing Provider State
 
-This page registers a [ProviderState](/docs/concepts/provider-state) and applies it. A state names objects at a provider. Plan reads each object and compares it with what you declared. Apply writes only the difference. The HTTP routes that store the manifest are [Configuration API](/docs/reference/configuration-api). Plan and apply are not those routes. They are actions in the built-in workflow `provider-apply`.
+This page registers a [ProviderState](/docs/concepts/provider-state) and applies it. A state names objects at a provider. Plan reads each object and compares it with what you declared. Apply writes only the difference. The HTTP routes that store the manifest, and plan or apply it, are in the [Configuration API](/docs/reference/configuration-api#provider-states). This page converges a state with the built-in workflow `provider-apply`, whose actions are the same plan and apply.
 
 The calls go through that provider's tools on the SEAL gateway, as the run's person, with the Vault binding the run's contexts chose. The credential stays out of the manifest. Resources are converged in the order you listed them. Their declared values are data, and a model does not write the calls.
 
@@ -13,15 +13,15 @@ A provider is a [registration](/docs/concepts/provider-state#providers). Cloudfl
 
 ## Register a provider
 
-Skip this for Cloudflare. For any other provider, first add its MCP server to your Vault ([Your own MCP server](/docs/zaru/mcp-servers)). Then register the provider, mapping each kind onto the server's tools:
+Skip this for Cloudflare. For any other provider, first add its MCP server to your Vault ([Your own MCP server](/docs/zaru/mcp-servers)). Then register the provider with `aegis.provider_state.provider.put`, mapping each kind onto the server's tools. Its `registration` argument is:
 
-```bash
-curl -X POST "$AEGIS/v1/provider-registrations" \
-  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"name": "gh-labels", "server": "labels-3f2a91c0",
-       "kinds": [{"kind": "label", "mode": "tools", "identity": ["repo", "name"],
-                  "read": "get_label", "create": "create_label", "update": "update_label"}]}'
+```json
+{"name": "gh-labels", "server": "labels-3f2a91c0",
+ "kinds": [{"kind": "label", "mode": "tools", "identity": ["repo", "name"],
+            "read": "get_label", "create": "create_label", "update": "update_label"}]}
 ```
+
+Over REST, `POST /v1/provider-registrations` takes a SEAL envelope calling that tool; a bearer token alone is refused `401` `seal_envelope_required`.
 
 A state then names it as `spec.provider: gh-labels` and lists `kind: label` resources. Each resource carries the identity fields and the fields to set, for example `{ id: bug, kind: label, repo: acme/api, name: bug, color: d73a4a }`. A kind with no `delete` tool cannot take `state: absent`. A kind with no `update` tool fails any object whose declared fields differ.
 
@@ -67,6 +67,17 @@ Run it with input `{"name": "api-dns"}`. A plan changes nothing and does not wai
 For Cloudflare, each of those calls is `cloudflare.execute`. For a `tools` kind, each object is read, then created, updated or deleted with the kind's tools. Declared values are sent as data.
 
 The result of a plan or an apply counts `changed` and `failed`, and lists each resource as `ok`, `changed`, or `failed` with a short diff. `failed` above zero fails the action, so the workflow takes `on_failure`.
+
+## From the CLI
+
+`aegis provider-state list`, `get`, `plan` and `apply` call the tools `aegis.provider_state.list`, `get`, `plan` and `apply` directly over a SEAL session, not the `provider-apply` workflow, so an apply from the CLI has no VERIFY step. Run `plan` again afterwards to see that nothing is left to change. An apply needs the workspace named for that command:
+
+```bash
+aegis provider-state plan api-dns
+aegis --workspace personal provider-state apply api-dns
+```
+
+A gated apply waits for your answer in Zaru, under Approvals, then prints each resource's status and diff. The command exits non-zero if any resource failed. See [CLI Reference](/docs/reference/cli#aegis-host-state-and-aegis-provider-state).
 
 ## What can start it
 

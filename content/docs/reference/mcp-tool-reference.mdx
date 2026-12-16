@@ -42,7 +42,7 @@ AEGIS tools are divided into three access tiers. The tier determines which calle
 
 A schedule tool acts only for a person: a service account, or an operator acting for no person, is refused. A mail tool acts only on a mailbox connection of the caller's own; see [Mail Tools](/docs/reference/builtin-tools#mail-tools).
 
-A call refused because the caller has not connected the tool's family, or because the profile chosen does not admit the tool, carries `error.needs` `{"family", "page"}` beside `code` and `message`, naming the Zaru Web page that resolves it. A tool the chosen profile does not admit is answered `403` `TOOL_NOT_IN_PROFILE`: "This tool is not in the profile chosen for this conversation." ([Refusals and Errors](/docs/reference/builtin-tools#refusals-and-errors)).
+A call refused because the caller has not connected the tool's family, or because the profile chosen does not admit the tool, carries `error.needs` `{"family", "page"}` beside `code` and `message`, naming the Zaru Web page that resolves it. A tool the chosen profile does not admit is answered `403` `TOOL_NOT_IN_PROFILE`: "This tool is not in the profile chosen for this conversation." ([Refusals and Errors](/docs/reference/builtin-tools#refusals-and-errors)). Every profile governs the `aegis.*` tools; a refused one's `error.needs` also carries `kind` `aegis_access`, with `tool`, `profile`, `preset`, `one_click`, `first_time` and `suggested_presets`, the grant that would allow it ([A Refused AEGIS Tool](/docs/reference/builtin-tools#a-refused-aegis-tool)).
 
 <Callout type="info">
   Volume, file, git, and script tools are available to every tier — Free, Pro,
@@ -62,6 +62,8 @@ registered by platform operators:
 `aegis.system.info`, `aegis.system.config`
 
 Through Zaru's MCP server, a connection reaches an operator SEAL session only while its API key holds an [operator escalation](/docs/zaru/mcp-tools#operator-escalation).
+
+`aegis.system.info` and `aegis.system.config` are also marked operator-only on their definition: whatever a context's allow-list says, the orchestrator refuses them `403` `OPERATOR_ONLY` to every caller who is not an operator or under an active operator escalation. See [the operator gate](/docs/deployment/configuring-security-contexts#the-operator-gate).
 
 ---
 
@@ -2171,6 +2173,8 @@ Returns system version, status, and capabilities.
 
 **Access:** Operator
 
+Operator-only: admitted only in the `aegis-system-operator` context, to an operator or a session under an active [operator escalation](/docs/zaru/mcp-tools#operator-escalation). Every other caller is refused `403` `OPERATOR_ONLY` ([the operator gate](/docs/deployment/configuring-security-contexts#the-operator-gate)).
+
 **`skip_judge`:** `true`
 
 _No parameters — accepts an empty object `{}`._
@@ -2192,6 +2196,8 @@ The `status` field is one of `healthy` or `unhealthy`.
 Returns the current node configuration.
 
 **Access:** Operator
+
+Operator-only: admitted only in the `aegis-system-operator` context, to an operator or a session under an active [operator escalation](/docs/zaru/mcp-tools#operator-escalation). Every other caller is refused `403` `OPERATOR_ONLY` ([the operator gate](/docs/deployment/configuring-security-contexts#the-operator-gate)).
 
 **`skip_judge`:** `true`
 
@@ -2416,7 +2422,7 @@ Create a directory in a user volume, including any missing parent directories.
 Manage SeaweedFS-backed git repository bindings. A _binding_ pairs a remote repository with a
 persistent volume mounted at `/workspace/{label}`. The clone is performed asynchronously —
 `aegis.git.clone` returns immediately with the binding in a `Pending`/`Cloning` state; use
-`aegis.git.status` to poll until ready. Every git step ends within 30 minutes; one that runs longer is stopped and the binding is `Failed` with `timed out`. A clone or refresh cut short by the orchestrator restarting is retried once, 35 to 40 minutes after it started; cut short again, the binding is `Failed` with the reason, and `aegis.git.refresh` tries again. A clone started by a run naming a repository by its URL finishes even when the caller stops waiting. `aegis.git.commit`, `aegis.git.push`, and `aegis.git.diff`
+`aegis.git.status` to poll until ready. Every git step ends within 30 minutes; one that runs longer is stopped and the binding is `Failed` with `timed out`. While a clone or refresh runs, it marks its binding every 5 minutes. One cut short by the orchestrator restarting is retried once, 41 to 46 minutes after its binding was last marked, so a retry never runs beside a git step that could still be running; cut short again, the binding is `Failed` with the reason, and `aegis.git.refresh` tries again. A clone or a refresh runs to its end even when the caller stops waiting. `aegis.git.commit`, `aegis.git.push`, and `aegis.git.diff`
 enable canvas-style write-back against the bound volume.
 
 **Inside a run.** `aegis.git.status`, `aegis.git.diff`, `aegis.git.commit` and `aegis.git.push` name one of the run's repositories by its label in `repository`, and never read a `binding_id`. A call that names no repository (absent or empty) takes the run's repository when the run holds exactly one, as if its label had been named; in a run holding two or more it is refused with "name one of this run's repositories by its label: &lt;labels&gt;", the run's labels in its order, and a label the run did not mount is refused with "repository '&lt;label&gt;' is not one of this run's repositories".
@@ -2895,26 +2901,36 @@ System-tier tools for multi-host fleet operations against user-installed edge da
 
 ### `aegis.edge.fleet.invoke`
 
-Invoke any registered tool against an `EdgeTarget` with a `FleetDispatchPolicy`. Server-streamed: per-node `CommandProgress` chunks stream back tagged with `node_id`; the terminal payload is `FleetExecutionResult`.
+Invoke any registered tool against an `EdgeTarget` in the caller's tenant under a dispatch policy. The call waits for the run to end. Each edge is sent an inner envelope in which the orchestrator attests the caller.
 
 **Inputs:**
 
-| Field                             | Type         | Description                                                                         |
-| --------------------------------- | ------------ | ----------------------------------------------------------------------------------- |
-| `target`                          | tagged-union | One of `{ Node: <id> }`, `{ Group: <id> }`, `{ Selector: {...} }`, `{ All: null }`. |
-| `tool`                            | string       | Registered tool name. Must declare `fleet_capable: true` for multi-target dispatch. |
-| `args`                            | object       | Tool-specific argument map.                                                         |
-| `policy.mode`                     | enum         | `{ Sequential: null }`, `{ Parallel: null }`, or `{ Rolling: { batch: N } }`.       |
-| `policy.max_concurrency`          | int?         | Optional cap on concurrent in-flight dispatches.                                    |
-| `policy.failure_policy`           | enum         | `{ FailFast: null }`, `{ ContinueOnError: null }`, or `{ StopAfter: N }`.           |
-| `policy.require_min_targets`      | int?         | Refuse upfront if fewer matches resolve.                                            |
-| `policy.per_target_deadline_secs` | int          | Propagated as `EdgeCommand.deadline`. Default 60.                                   |
+| Field                 | Type         | Description                                                                         |
+| --------------------- | ------------ | ----------------------------------------------------------------------------------- |
+| `target`              | tagged-union | One of `{ Node: <id> }`, `{ Group: <id> }`, `{ Selector: {...} }`, `"All"`.         |
+| `tool_name`           | string       | Registered tool name. Must declare `fleet_capable: true` for multi-target dispatch. |
+| `args`                | object       | Tool-specific argument map.                                                         |
+| `mode`                | string?      | `sequential` (default), `parallel` or `rolling`.                                    |
+| `batch`               | int?         | Hosts per batch when `mode` is `rolling`. Default 1.                                |
+| `max_concurrency`     | int?         | Optional cap on concurrent in-flight dispatches.                                    |
+| `failure_policy`      | string?      | `fail-fast` (default), `continue` or `stop-after`.                                  |
+| `stop_after`          | int?         | Failures that stop the run when `failure_policy` is `stop-after`. Default 1.        |
+| `require_min_targets` | int?         | The run is cancelled, reaching no host, if fewer hosts resolve.                     |
+| `deadline_secs`       | int?         | Each host's deadline, propagated as `EdgeCommand.deadline`. Default 60.             |
+| `fleet_command_id`    | string?      | The run's id (a UUID), named so the caller can cancel the run while the call waits. Refused when a run with that id is in flight. Default: a new id. |
 
-**Outputs (streamed):**
+**Output:**
 
-- `command_progress` events, one per chunk, tagged with `node_id` and `command_id`.
-- `command_result` events, one per terminal per-node outcome.
-- A terminal `fleet_result` payload with `fleet_command_id`, `targets_resolved`, `targets_skipped`, `per_node`, and `summary { ok, err, timed_out, cancelled, not_started }`.
+| Field              | Type     | Description                                                                  |
+| ------------------ | -------- | ---------------------------------------------------------------------------- |
+| `fleet_command_id` | string   | The run's id; `aegis.edge.fleet.cancel` takes it while the run is in flight. |
+| `resolved`         | string[] | The node ids the target resolved to.                                         |
+| `skipped`          | object[] | `{ node_id, reason }` for each resolved host that was not reached.           |
+| `hosts`            | object[] | `{ node_id, ok, exit_code, result?, stdout?, stderr?, error? }` for each host reached. |
+| `failed_hosts`     | int      | The hosts whose call failed.                                                 |
+| `cancelled`        | string?  | Why the run was cancelled, when it was.                                      |
+
+The REST route `POST /v1/edge/fleet/invoke` takes a SEAL envelope calling this tool and answers as this tool does. A bearer token alone is refused `401` `seal_envelope_required`.
 
 ### `aegis.edge.fleet.list`
 

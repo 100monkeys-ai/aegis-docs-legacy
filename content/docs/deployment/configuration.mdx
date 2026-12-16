@@ -179,8 +179,8 @@ runtime:
   # Default: assets/bootstrap.py
   bootstrap_script: "assets/bootstrap.py"
   # Default isolation level for executions that do not specify one.
-  # Options: docker | podman | firecracker | inherit | process
-  # Default: inherit (uses the node's compiled-in default)
+  # Options: docker | inherit (firecracker is planned, not yet available).
+  # With docker, the daemon checks the container engine at startup. Default: inherit
   default_isolation: docker
   # Container runtime socket path. Omit to use the platform default:
   #   Docker on Linux/macOS:    /var/run/docker.sock
@@ -404,18 +404,14 @@ mcp_servers:
       memory_mb: 512
 
 # ─── SEAL (Signed Envelope Attestation Layer) ────────────────────────────────────
-# Optional. Required in production to enable cryptographic agent authorization.
+# Optional. The audiences and lifetime of the SecurityTokens this node issues.
+# Tokens are signed with the AEGIS_SEAL_PRIVATE_KEY secret, as the issuer
+# spec.workload_identity.api_origin.
 seal:
-  # RSA private key PEM used to sign SecurityToken JWTs issued at attestation.
-  private_key_path: "/etc/aegis/seal/private.pem"
-  # RSA public key PEM used to verify SecurityToken JWTs on tool calls.
-  public_key_path: "/etc/aegis/seal/public.pem"
-  # JWT iss claim. Default: aegis-orchestrator
-  issuer: "aegis-orchestrator"
   # JWT aud claim values. Default: [aegis-agents]
   audiences:
     - "aegis-agents"
-  # SecurityToken lifetime in seconds. Default: 3600 (1 hour)
+  # SecurityToken lifetime in seconds; the SEAL session lives as long. Default: 3600 (1 hour)
   token_ttl_seconds: 3600
 
 # ─── Security Contexts ────────────────────────────────────────────────────────
@@ -495,9 +491,8 @@ security_contexts:
       - tool_pattern: "aegis.document.render"
       # The remote tool servers, one pattern each: listed to a person's agent
       # only when they hold a connection granted to it, and only by the exact
-      # names the agent declares. carbon-forge was formerly named nuclear-notes;
-      # the former name is still accepted for at least 90 days from 21 October
-      # 2026, and a call under it is matched by the carbon-forge pattern.
+      # names the agent declares. nuclear-notes is accepted as another name for
+      # carbon-forge, and a call under it is matched by the carbon-forge pattern.
       - tool_pattern: "carbon-forge.*"
       - tool_pattern: "github.*"
       - tool_pattern: "aegis.execute.intent"
@@ -837,10 +832,11 @@ goals:
 grpc_auth:
   # Enable JWT validation on all gRPC methods. Default: true
   enabled: true
-  # gRPC method full paths exempt from auth.
-  # The inner-loop bootstrap channel must always be exempt.
-  exempt_methods:
-    - "/aegis.v1.InnerLoop/Generate"
+  # Methods served without a token, each the full path gRPC serves it at:
+  # "/aegis.runtime.v1.AegisRuntime/<Method>" or
+  # "/aegis.cluster.v1.NodeClusterService/<Method>". An entry in any other
+  # form matches nothing. Default: none.
+  exempt_methods: []
 
 # ─── Secrets (OpenBao) ────────────────────────────────────────────────────────
 # Optional. Omit to rely solely on env: references.
@@ -1038,7 +1034,7 @@ Optional. Controls how agent containers are launched.
 | Key                      | Type   | Default                 | Description                                                                                                                                                                                                                       |
 | ------------------------ | ------ | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `bootstrap_script`       | string | `assets/bootstrap.py`   | Path to bootstrap script relative to orchestrator binary                                                                                                                                                                          |
-| `default_isolation`      | enum   | `inherit`               | `docker` \| `podman` \| `firecracker` \| `inherit` \| `process`                                                                                                                                                                   |
+| `default_isolation`      | enum   | `inherit`               | `docker` \| `inherit`. With `docker` the daemon checks the container engine at startup and refuses to start if it cannot reach it; with `inherit` it skips that check. Agents run in containers either way. `firecracker` is planned and not yet available. |
 | `container_socket_path`  | string | _(platform default)_    | Container runtime socket path. Docker: `/var/run/docker.sock`. Podman rootless: `/run/user/<UID>/podman/podman.sock`. Podman system: `/run/podman/podman.sock`. Can be overridden via `CONTAINER_HOST` or `DOCKER_HOST` env vars. |
 | `container_network_mode` | string | null                    | Container network name for agent containers                                                                                                                                                                                       |
 | `orchestrator_url`       | string | `http://localhost:8088` | Callback URL reachable from inside agent containers                                                                                                                                                                               |
@@ -1166,15 +1162,14 @@ Optional array. Each entry defines an external MCP Tool Server process.
 
 ### `spec.seal`
 
-Optional. Enables cryptographic agent authorization via SEAL. Required in production.
+Optional. The audiences and lifetime of the SEAL `SecurityToken` JWTs the node issues at attestation. Any other key is refused.
 
-| Key                 | Type     | Default              | Description                                                   |
-| ------------------- | -------- | -------------------- | ------------------------------------------------------------- |
-| `private_key_path`  | string   | —                    | Path to RSA private key PEM for signing `SecurityToken` JWTs  |
-| `public_key_path`   | string   | —                    | Path to RSA public key PEM for verifying `SecurityToken` JWTs |
-| `issuer`            | string   | `aegis-orchestrator` | JWT `iss` claim                                               |
-| `audiences`         | string[] | `[aegis-agents]`     | JWT `aud` claims                                              |
-| `token_ttl_seconds` | u64      | `3600`               | `SecurityToken` lifetime in seconds                           |
+| Key                 | Type     | Default          | Description                                                                                    |
+| ------------------- | -------- | ---------------- | ---------------------------------------------------------------------------------------------- |
+| `audiences`         | string[] | `[aegis-agents]` | JWT `aud` claims. At least one, none empty.                                                    |
+| `token_ttl_seconds` | u64      | `3600`           | `SecurityToken` lifetime in seconds, and that of the SEAL session it opens. Greater than zero. |
+
+The node signs `SecurityToken` JWTs with the RSA private key in the `AEGIS_SEAL_PRIVATE_KEY` environment variable (PEM, PKCS#1 or PKCS#8); without it the node does not start. The JWT `iss` claim is `spec.workload_identity.api_origin`, the node's public API origin (`env:` references resolve), or `aegis-orchestrator` when that is unset. The node publishes the public key at `GET /v1/seal/jwks`, and every token names it by `kid`.
 
 ---
 
@@ -1271,10 +1266,10 @@ Each threshold must be between 0.0 and 1.0, and an unknown key inside the block 
 
 Optional. Controls IAM/OIDC JWT enforcement on the gRPC endpoint. Requires `spec.iam` to be configured.
 
-| Key              | Type     | Default                          | Description                                                                                      |
-| ---------------- | -------- | -------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `enabled`        | bool     | `true`                           | Enforce JWT validation on gRPC methods                                                           |
-| `exempt_methods` | string[] | `[/aegis.v1.InnerLoop/Generate]` | gRPC method full paths exempt from auth. The inner-loop bootstrap channel must always be exempt. |
+| Key              | Type     | Default | Description |
+| ---------------- | -------- | ------- | ----------- |
+| `enabled`        | bool     | `true`  | Enforce JWT validation on gRPC methods |
+| `exempt_methods` | string[] | `[]`    | Methods served without a token, each the full path gRPC serves it at: `/aegis.runtime.v1.AegisRuntime/<Method>` or `/aegis.cluster.v1.NodeClusterService/<Method>`. An entry in any other form matches nothing. |
 
 ---
 
@@ -1285,7 +1280,7 @@ Optional. Configures OpenBao as the secrets backend. Follows the Keymaster Patte
 | Key                                 | Type   | Default             | Description                                                                                           |
 | ----------------------------------- | ------ | ------------------- | ----------------------------------------------------------------------------------------------------- |
 | `backend.address`                   | string | —                   | OpenBao server URL                                                                                    |
-| `backend.auth_method`               | string | `approle`           | Authentication method. Only `approle` is currently supported.                                         |
+| `backend.auth_method`               | string | `approle`           | Authentication method. Only `approle` is supported.                                         |
 | `backend.approle.role_id`           | string | —                   | AppRole Role ID (public; safe to commit)                                                              |
 | `backend.approle.secret_id_env_var` | string | `OPENBAO_SECRET_ID` | Name of the environment variable containing the AppRole Secret ID. Never commit the actual Secret ID. |
 | `backend.namespace`                 | string | —                   | OpenBao namespace (maps 1:1 to an IAM realm)                                                          |
