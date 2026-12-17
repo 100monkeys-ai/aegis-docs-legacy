@@ -81,6 +81,7 @@
 /docs/concepts/tool-approvals.mdx /docs/concepts/tool-approvals 301
 /docs/concepts/tools.mdx /docs/concepts/tools 301
 /docs/concepts/workflows.mdx /docs/concepts/workflows 301
+/docs/concepts/workload-identity.mdx /docs/concepts/workload-identity 301
 /docs/concepts/zaru.mdx /docs/concepts/zaru 301
 /docs/deployment/active-active-cluster.mdx /docs/deployment/active-active-cluster 301
 /docs/deployment/backup-restore.mdx /docs/deployment/backup-restore 301
