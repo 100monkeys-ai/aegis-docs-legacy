@@ -124,14 +124,15 @@ curl -s -X DELETE -H "Authorization: Bearer $TOKEN" \
 
 ## A standing allow that warns
 
-Every gated tool takes **Always allow**. How autonomous your agents run is your choice, and AEGIS does not refuse it. For five tools it warns you first, because a standing allow lets every later call through unasked:
+Every gated tool takes **Always allow**. How autonomous your agents run is your choice, and AEGIS does not refuse it. For nine tools it warns you first, because a standing allow lets every later call through unasked:
 
 | Tools | What a call changes |
 | --- | --- |
 | `aegis.host_state.apply`, `aegis.provider_state.apply`, `aegis.edge.fleet.invoke` | Real infrastructure: a host's packages, users and firewall, a cloud account's resources, or every node a fleet command reaches. Its allow covers the calls a schedule or a workflow run makes while you are away. |
 | `aegis.secret.write`, `aegis.secret.delete` | What every later run reads from your vault. |
+| `aegis.identity.issuer.put`, `aegis.identity.issuer.delete`, `aegis.identity.binding.put`, `aegis.identity.binding.delete` | Which outside workloads may act in your workspace without a person, and what they may read. |
 
-A mistaken plan, a changed host state or a prompt-injected agent then changes your infrastructure or your secrets with no one asked. Approving each call keeps you in front of every change.
+A mistaken plan, a changed host state or a prompt-injected agent then changes your infrastructure, your secrets or who may act in your workspace with no one asked. Approving each call keeps you in front of every change.
 
 The warning for an infrastructure tool, for a call made in a profile, reads:
 
@@ -140,6 +141,10 @@ The warning for an infrastructure tool, for a call made in a profile, reads:
 For a secret tool, it reads (with "delete secrets" for `aegis.secret.delete`):
 
 > This lets every future aegis.secret.write call in this profile write secrets without asking you, from any conversation or connected client of yours. We strongly advise approving each call.
+
+For a workload identity tool, it reads:
+
+> This lets every future aegis.identity.binding.put call in this profile change which outside workloads may act in your workspace, and what they may read, without asking you. We strongly advise approving each call.
 
 For a call on raw connections, "in this profile" is left out.
 
