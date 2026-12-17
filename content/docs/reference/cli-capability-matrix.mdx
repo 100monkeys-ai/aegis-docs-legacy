@@ -53,6 +53,8 @@ Only part of the CLI has a direct MCP management-tool equivalent. Local stack li
 | `aegis agent archive <name> [--version]`               | `aegis.agent.archive`                                     | Archive an agent version; nothing is deleted                             |
 | `aegis agent unarchive <name> [--version]`             | `aegis.agent.unarchive`                                   | Unarchive an archived agent version                                      |
 | `aegis agent versions <name>`                          | `aegis.agent.versions`                                    | List every version with its status and scope                             |
+| `aegis agent promote <name> [--to]`                    | `aegis.agent.promote`                                     | Promote an agent to global scope (operator only)                         |
+| `aegis agent demote <name> [--to]`                     | `aegis.agent.demote`                                      | Demote a global agent to tenant scope (operator only)                    |
 | `aegis agent generate --input ...`                     | `aegis.agent.generate`                                    | Natural language agent authoring loop                                    |
 | `aegis agent logs <id>`                                | `aegis.agent.logs`                                        | Retrieve agent-level activity logs                                       |
 | **Workflow Management**                                |                                                           |                                                                          |

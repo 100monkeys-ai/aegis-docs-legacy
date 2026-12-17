@@ -605,6 +605,22 @@ Lists every version of the agent, newest first, with its status (`active` or `ar
 aegis agent versions python-coder
 ```
 
+### `aegis agent promote <name> [--to <scope>]`
+
+Promotes the agent to `global` scope (the default `--to`), where every tenant can run it. Only an operator may, and the change is recorded in the admin audit log.
+
+```bash
+aegis agent promote python-coder
+```
+
+### `aegis agent demote <name> [--to <scope>]`
+
+Demotes a global agent to `tenant` scope (the default `--to`). Only an operator may.
+
+```bash
+aegis agent demote python-coder
+```
+
 ### `aegis agent logs <AGENT_ID_OR_NAME>`
 
 Streams logs for an agent. The CLI accepts either a UUID or an agent name and resolves names through the daemon.

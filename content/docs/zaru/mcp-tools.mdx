@@ -784,8 +784,8 @@ Operator mode exposes all tools with no filtering. It includes everything from t
   An external MCP client, connected with an API key, has the full set of
   direct changes on every plan: `aegis.agent.create`, `update`, `archive`
   and `unarchive`, and the same `aegis.workflow.*` tools.
-  `aegis.workflow.promote` and `aegis.workflow.demote` stay on operator
-  credentials. Destructive tools (`aegis.task.remove`,
+  `aegis.agent.promote`, `aegis.agent.demote`, `aegis.workflow.promote`
+  and `aegis.workflow.demote` stay on operator credentials. Destructive tools (`aegis.task.remove`,
   `aegis.workflow.remove`, `aegis.system.*`) stay on operator sessions.
   Agents and workflows are never deleted.
 </Callout>
@@ -911,11 +911,11 @@ These tools manage the registry directly. They take a manifest YAML and register
   needed.
 </Callout>
 
-**`aegis.workflow.promote`** / **`aegis.workflow.demote`** — Change a workflow's visibility scope (`user` → `tenant` → `global` and back).
+**`aegis.workflow.promote`** / **`aegis.workflow.demote`** — Change a workflow's scope between `tenant` and `global`. Only an operator may. **`aegis.agent.promote`** / **`aegis.agent.demote`** do the same for an agent.
 
 ```json
 // aegis.workflow.promote
-{ "name": "data-pipeline", "target_scope": "tenant" }
+{ "name": "data-pipeline", "target_scope": "global" }
 ```
 
 ### Task Status and Cleanup
