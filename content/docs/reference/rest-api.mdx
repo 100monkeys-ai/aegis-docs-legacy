@@ -653,7 +653,7 @@ Each of these acts appends one row to the orchestrator's audit log: a value read
 
 Runs a read-only SQL file in a [team workspace](#team-workspaces) against the database whose URL the team's store holds at `secrets/planetscale/pgq-reader#url`. The query runs inside the orchestrator, and the answer carries only rows. The URL is never answered: not in rows, errors or logs.
 
-Send `X-Tenant-Id` naming the team, as an active member of it, and the body `{"sql": "<the file>"}`, 1 byte to 64 KiB.
+Send `X-Tenant-Id` naming the team and the body `{"sql": "<the file>"}`, 1 byte to 64 KiB. Only the team's owner or one of its admins may query; a plain member is refused, since the database can hold every table of the platform.
 
 The query runs only under these conditions:
 
@@ -677,12 +677,14 @@ The query runs only under these conditions:
 | `401`  | —                      | No session.                                                                                                                   |
 | `403`  | `not_a_team_member`    | `X-Tenant-Id` names a team you are not an active member of.                                                                   |
 | `403`  | `not_a_team_workspace` | The request acts in no team workspace.                                                                                        |
+| `403`  | `not_a_team_admin`     | You are not the team's owner or an admin; the sentence says which (a member, or no active member).                         |
 | `403`  | `role_may_write`       | The stored role can write, so it is not used.                                                                                 |
 | `400`  | `bad_sql`              | The SQL is empty or over 64 KiB.                                                                                              |
 | `400`  | `query_refused`        | The database refused the query, for example a write. The message is the database's own, with the URL's user, password and host removed. |
 | `404`  | `no_database`          | The team's store holds no `secrets/planetscale/pgq-reader#url`.                                                               |
 | `502`  | `database_unreachable` | The database could not be reached with the stored URL. The sentence is fixed and names no part of the URL.                  |
 | `503`  | `store_unavailable`    | The workspace's store could not be read.                                                                                      |
+| `503`  | `membership_unavailable` | Your role in the team could not be read; the query is refused rather than run.                                            |
 
 Every query, answered or refused once the team is known, writes an [audit row](#the-audit-record), `vault.workspace_secret_used`. Its target is the secret's path and its purpose is `db-query`. The CLI's `aegis db query` calls this route.
 
