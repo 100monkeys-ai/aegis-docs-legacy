@@ -100,11 +100,11 @@ When the execution finishes within the wait, the result is the execution's final
   "still_running": true,
   "timed_out": true,
   "waited_seconds": 45,
-  "message": "Execution e1f2a3b4-... is still running after 45s, iteration count 2. The run keeps going on its own; read it again only when the person asks."
+  "message": "Execution e1f2a3b4-... is still running after 45s, iteration count 2. The run keeps going on its own; read it again when the person asks, or at once when the call that started it said to read it until it ends, as aegis.workflow.create's answer does."
 }
 ```
 
-A workflow's result carries `current_state` in place of `iteration_count`. The execution goes on whether or not anything waits on it, and a later call of the same wait tool reads it again. In Zaru's modes the companion reads a run at most once in a turn and never in a loop: when the answer reads running, it says so in one sentence with the `execution_id` and ends its turn, and it reads the run again only when you ask.
+A workflow's result carries `current_state` in place of `iteration_count`. The execution goes on whether or not anything waits on it, and a later call of the same wait tool reads it again. A run that [`aegis.workflow.create`](/docs/reference/management-tools#aegisworkflowcreate) started is read again at once while the wait answers `timed_out: true`, as create's answer says, until the run has registered the workflow or said why not. In Zaru's modes the companion reads a run at most once in a turn and never in a loop: when the answer reads running, it says so in one sentence with the `execution_id` and ends its turn, and it reads the run again only when you ask.
 
 ---
 
