@@ -246,7 +246,7 @@ aegis edge fleet preview --target <expr> [--output json|yaml|table]
 
 ### `aegis edge fleet run`
 
-Invoke a tool against a target with a fleet dispatch policy. The CLI calls the `aegis.edge.fleet.invoke` tool over a SEAL session in the workspace named with `--workspace`, under your own security context. It prints the run's id to stderr before the call, so `aegis edge fleet cancel <id>` can stop the run from another terminal. The run waits for your approval: the CLI prints "» Waiting for your answer in Zaru, under Approvals (request <id>)..." and waits up to `--wait-seconds` for it. A declined request exits non-zero with "Declined in Zaru. Nothing was run.", and one unanswered in time with "The request expired unanswered. Nothing was run." When the run ends it prints each host's outcome with the host's output indented beneath, and exits non-zero when a host failed or the run was cancelled.
+Invoke a tool against a target with a fleet dispatch policy. The CLI calls the `aegis.edge.fleet.invoke` tool over a SEAL session in the workspace named with `--workspace`, under your own security context. It prints the run's id to stderr before the call, so `aegis edge fleet cancel <id>` can stop the run from another terminal. The run waits for your approval: the CLI prints `» Waiting for your answer in Zaru, under Approvals (request <id>)...` and waits up to `--wait-seconds` for it. A declined request exits non-zero with "Declined in Zaru. Nothing was run.", and one unanswered in time with "The request expired unanswered. Nothing was run." When the run ends it prints each host's outcome with the host's output indented beneath, and exits non-zero when a host failed or the run was cancelled.
 
 ```bash
 aegis edge fleet run \
