@@ -581,12 +581,44 @@ Prints the stored manifest as YAML by default, or JSON when `--output json` is u
 aegis agent show a1b2c3d4-0000-0000-0000-000000000001
 ```
 
-### `aegis agent remove <AGENT_ID>`
+### `aegis agent archive <name> [--version <version>]`
 
-Removes a deployed agent by UUID.
+Archives one version of the agent: it leaves your lists and no longer starts. Nothing is deleted. Name the version when the agent has several.
 
 ```bash
-aegis agent remove a1b2c3d4-0000-0000-0000-000000000001
+aegis agent archive python-coder --version 1.0.0
+```
+
+### `aegis agent unarchive <name> [--version <version>]`
+
+Unarchives an archived version, so it is listed and starts again.
+
+```bash
+aegis agent unarchive python-coder --version 1.0.0
+```
+
+### `aegis agent versions <name>`
+
+Lists every version of the agent, newest first, with its status (`active` or `archived`) and scope.
+
+```bash
+aegis agent versions python-coder
+```
+
+### `aegis agent promote <name> [--to <scope>]`
+
+Promotes the agent to `global` scope (the default `--to`), where every tenant can run it. Only an operator may, and the change is recorded in the admin audit log.
+
+```bash
+aegis agent promote python-coder
+```
+
+### `aegis agent demote <name> [--to <scope>]`
+
+Demotes a global agent to `tenant` scope (the default `--to`). Only an operator may.
+
+```bash
+aegis agent demote python-coder
 ```
 
 ### `aegis agent logs <AGENT_ID_OR_NAME>`
@@ -843,13 +875,28 @@ aegis workflow logs a1b2c3d4-2222-0000-0000-000000000001 --transitions
 aegis workflow logs a1b2c3d4-2222-0000-0000-000000000001 --verbose
 ```
 
-### `aegis workflow delete <name>`
+### `aegis workflow archive <name> [--version <version>]`
 
-Deletes a workflow from the registry.
+Archives one version of the workflow: it leaves your lists and no longer runs. Nothing is deleted. Name the version when the workflow has several.
 
 ```bash
-aegis workflow delete dev-pipeline
-aegis workflow delete dev-pipeline --yes
+aegis workflow archive dev-pipeline --version 1.0.0
+```
+
+### `aegis workflow unarchive <name> [--version <version>]`
+
+Unarchives an archived version, so it is listed and runs again.
+
+```bash
+aegis workflow unarchive dev-pipeline --version 1.0.0
+```
+
+### `aegis workflow versions <name>`
+
+Lists every version of the workflow, newest first, with its status (`active` or `archived`) and scope.
+
+```bash
+aegis workflow versions dev-pipeline
 ```
 
 ### `aegis workflow generate --input <text>`
