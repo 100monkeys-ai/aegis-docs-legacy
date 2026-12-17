@@ -664,6 +664,8 @@ The query runs only under these conditions:
   - it holds INSERT, UPDATE, DELETE or TRUNCATE on a table or view (a column's INSERT or UPDATE included);
   - or it holds USAGE or UPDATE on a sequence.
 
+  The system schemas `pg_catalog` and `information_schema` are left out by name. Only a superuser owns or grants there, and `pg_settings` grants UPDATE to PUBLIC because that is how SET is written as an UPDATE, which writes no data. A user schema whose name merely starts with `pg_` is still checked.
+
   Grant it only SELECT, or `pg_read_all_data`.
 - **The transaction is read-only.** The statement runs in a read-only transaction that has already taken its snapshot, on a session whose default is read-only, so it cannot make itself writable. It has a 30-second timeout.
 - **The answer is capped.** At most 5000 rows are answered.
