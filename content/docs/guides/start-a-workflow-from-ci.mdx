@@ -7,7 +7,7 @@ description: Exchange a GitHub Actions, GitLab CI or Carbon Forge OIDC token for
 
 A CI job does not store an AEGIS key. It presents an OIDC token its platform mints, exchanges that token at `POST /v1/identity/token`, and uses the AEGIS token it gets back. The same exchange serves GitHub Actions, GitLab CI and Carbon Forge pipelines. What the job may start is the profile on its binding, not a list of workflow names on the binding.
 
-The examples use a workspace `t-11111111-1111-4111-8111-111111111111` on `https://api.myzaru.com`, a repository `example/app`, and a binding named `deploy-main`. Your workspace's audience is `https://api.myzaru.com/tenants/t-11111111-1111-4111-8111-111111111111`.
+The examples use a workspace `t-3f2a9c1e-7b4d-4e8a-9c5f-1d2e3f4a5b6c` on `https://api.myzaru.com`, a repository `example/app`, and a binding named `deploy-main`. Your workspace's audience is `https://api.myzaru.com/tenants/t-3f2a9c1e-7b4d-4e8a-9c5f-1d2e3f4a5b6c`.
 
 ## GitHub Actions
 
@@ -27,7 +27,7 @@ jobs:
     steps:
       - name: Exchange the GitHub token
         env:
-          AUDIENCE: https://api.myzaru.com/tenants/t-11111111-1111-4111-8111-111111111111
+          AUDIENCE: https://api.myzaru.com/tenants/t-3f2a9c1e-7b4d-4e8a-9c5f-1d2e3f4a5b6c
         run: |
           SUBJECT=$(curl -sS \
             -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
@@ -37,7 +37,7 @@ jobs:
             --data-urlencode "grant_type=urn:ietf:params:oauth:grant-type:token-exchange" \
             --data-urlencode "subject_token=$SUBJECT" \
             --data-urlencode "subject_token_type=urn:ietf:params:oauth:token-type:jwt" \
-            --data-urlencode "audience=t-11111111-1111-4111-8111-111111111111" \
+            --data-urlencode "audience=t-3f2a9c1e-7b4d-4e8a-9c5f-1d2e3f4a5b6c" \
             --data-urlencode "scope=binding:deploy-main"
 ```
 
@@ -53,7 +53,7 @@ GitLab is the issuer `https://gitlab.com`. The job declares an `id_token` whose 
 start:
   id_tokens:
     AEGIS_OIDC:
-      aud: https://api.myzaru.com/tenants/t-11111111-1111-4111-8111-111111111111
+      aud: https://api.myzaru.com/tenants/t-3f2a9c1e-7b4d-4e8a-9c5f-1d2e3f4a5b6c
   script:
     - |
       curl -sS -X POST https://api.myzaru.com/v1/identity/token \
@@ -61,7 +61,7 @@ start:
         --data-urlencode "grant_type=urn:ietf:params:oauth:grant-type:token-exchange" \
         --data-urlencode "subject_token=$AEGIS_OIDC" \
         --data-urlencode "subject_token_type=urn:ietf:params:oauth:token-type:jwt" \
-        --data-urlencode "audience=t-11111111-1111-4111-8111-111111111111" \
+        --data-urlencode "audience=t-3f2a9c1e-7b4d-4e8a-9c5f-1d2e3f4a5b6c" \
         --data-urlencode "scope=binding:deploy-main"
 ```
 
