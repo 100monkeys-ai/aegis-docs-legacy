@@ -45,6 +45,8 @@ The binding matches GitHub's numeric `repository_id` and `repository_owner_id`, 
 
 The answer's `access_token` is the AEGIS token. Send it as `Authorization: Bearer` to `POST /v1/seal/attest` to open a session. The session's profile must admit `aegis.workflow.run`. The session then starts a workflow over `POST /v1/seal/invoke`, the same call a person's session makes. A tool the profile does not admit is refused. A gated tool waits for a person of the workspace.
 
+The workflow runs as the workload, not as a person. Its record keeps the binding, the commit and the CI run, and the session and envelope that started it ([what a run records](/docs/concepts/workload-identity#a-session)). A job that may be retried should start its run once and keep the answer's `execution_id`: AEGIS does not deduplicate starts.
+
 ## GitLab CI
 
 GitLab is the issuer `https://gitlab.com`. The job declares an `id_token` whose `aud` is the workspace audience. A binding matches `sub` exactly, for example `project_path:example/app:ref_type:branch:ref:main`.
