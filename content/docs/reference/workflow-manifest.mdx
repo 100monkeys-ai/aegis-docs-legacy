@@ -489,6 +489,24 @@ A run started on a lane also proves to Carbon Forge which run its token is for. 
 
 A run that starts from a trunk revision is minted without an attestation, because its lane does not exist yet and there is no composition to attest. A run is also minted without one when the Carbon Forge server's `cortex.ground` answers no `origin` (servers before Carbon MCP API 1.13.0), which the node logs once, or when the node holds no SEAL key. The mint is otherwise the same.
 
+#### A run's verdict on its lane: `lane_approve`
+
+An `Action` state with `action: lane_approve` gives the run's verdict on the lane it started on, with Carbon Forge's `lanes.approve`. It runs through the run's own execution token, which is minted with `lanes.approve` in its reach for a workflow that has such a state.
+
+| `args` | |
+|---|---|
+| `verdict` | Required: `success` or `failure`. |
+| `note` | Optional. It is kept with the verdict. Past 1,024 characters, its last 1,023 are sent after an ellipsis. |
+
+- The verdict is bound to the composition the run's start pinned. If the lane changed after the start, Carbon Forge refuses it with its own sentence ("Lane &lt;label&gt; is at composition &lt;hash&gt;, not &lt;hash&gt;: …"), and the state fails with that sentence. Check the lane again with a new run.
+- The state answers the approval's id as `commit_sha` and the lane as `branch`.
+- It only approves. Nothing in the tree or on the lane changes, and the lane does not land. Landing is a separate act: Carbon Forge's `lanes.land`, or a `tree_land` step the workflow declares.
+- A run started on a lane carries a SEAL mint attestation, and Carbon Forge counts its verdict for a landing rule naming the workflow (`workflow:<name>`) when your Carbon Forge workspace trusts this node as an execution issuer and links the workspace to it.
+- A run started from a trunk revision has no lane to approve. Its `lane_approve` fails with "lane_approve gives a verdict on the lane the run started on, and this run started on a trunk revision: start it on a lane (trees: [\{workspace, path, lane\}]) to approve one".
+- A verdict other than `success` or `failure` fails with "lane_approve takes verdict, success or failure, and optionally a note".
+
+The built-in [Carbon Tree Check](/docs/workflows/overview#carbon-tree-check) is a check followed by this verdict.
+
 | Refusal | When |
 |---|---|
 | "trees must be [\{workspace, path, revision \| lane\}]: one tree, naming its Carbon Forge workspace, its path, and either the trunk revision the run starts from or the open lane it starts on, never both" | Any other shape: more than one entry, an unknown field, an empty workspace, path or lane, a revision that is not a number, or both a revision and a lane, or neither. |
